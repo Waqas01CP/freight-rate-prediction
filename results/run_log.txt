@@ -235,4 +235,4 @@ D3_suspect_prices: MAE, MAPE and RMSE agree on the main test: False
 D4_market_inputs: MAE, MAPE and RMSE agree on the main test: True
 Training the chosen configuration on all labelled loads (Jan to Oct 2025)
 Wrote validation_predictions.csv (12,000 rows) and december_chart_inputs.csv
-Finished in 785 s
+Finished in 771 s
