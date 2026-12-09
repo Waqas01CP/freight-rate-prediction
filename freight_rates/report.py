@@ -193,4 +193,4 @@ def write_results_markdown(path, *, runner, chosen, trend_choice, selection, dec
       f"With the trend required they would differ by a median of "
       f"{100 * ((alt_predictions['predicted_rate'] / predictions['predicted_rate']) - 1).median():.2f}%.")
     w("")
-    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    path.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")

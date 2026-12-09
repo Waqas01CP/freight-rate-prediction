@@ -51,7 +51,7 @@ class Log:
         self.lines.append(str(text))
 
     def save(self):
-        (RESULTS / "run_log.txt").write_text("\n".join(self.lines) + "\n", encoding="utf-8")
+        (RESULTS / "run_log.txt").write_text("\n".join(self.lines) + "\n", encoding="utf-8", newline="\n")
 
 
 def save(frame: pd.DataFrame, name: str, round_to=4):
@@ -69,7 +69,7 @@ def main():
         **{pkg: version(pkg) for pkg in ("numpy", "pandas", "scikit-learn", "matplotlib")},
         "seed": config.SEED,
     }
-    (RESULTS / "environment.json").write_text(json.dumps(environment, indent=2))
+    (RESULTS / "environment.json").write_text(json.dumps(environment, indent=2) + "\n", encoding="utf-8", newline="\n")
     log(f"Environment: {environment}")
 
     labelled, validation, december = load_labelled(), load_validation(), load_december_inputs()
@@ -232,7 +232,7 @@ def main():
         "suspect_rows_in_training": final.n_suspect_in_fit_,
         "choice_if_trend_required": trend_choice.name,
     }
-    (RESULTS / "chosen_configuration.json").write_text(json.dumps(chosen_record, indent=2))
+    (RESULTS / "chosen_configuration.json").write_text(json.dumps(chosen_record, indent=2) + "\n", encoding="utf-8", newline="\n")
     write_results_markdown(
         RESULTS / "RESULTS.md", runner=runner, chosen=chosen, trend_choice=trend_choice, selection=selection,
         decisions={"D6": d6, "D3": d3, "D4": d4}, month_table=month_table, chosen_record=chosen_record,
