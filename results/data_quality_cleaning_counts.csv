@@ -1,0 +1,21 @@
+file,rule,rows,share_pct
+labelled,rows,48000,100.0
+labelled,"weight missing (filled with equipment median, flagged)",300,0.625
+labelled,"weight negative (sign flipped, flagged)",292,0.608
+labelled,"weight exactly 47,500 (kept, flagged as capped)",1204,2.508
+labelled,market_index missing (filled with same-date mean),374,0.779
+labelled,quote_signal missing,0,0.0
+labelled,distance invalid under the lane rule (repaired),0,0.0
+labelled,distance over 1.6 x straight line (kept: prices follow it),111,0.231
+labelled,rows dropped,0,0.0
+labelled,"suspect price, high (rate per mile > 2.0 x reference)",340,0.708
+labelled,"suspect price, low (rate per mile < 0.5 x reference)",337,0.702
+validation,rows,12000,100.0
+validation,"weight missing (filled with equipment median, flagged)",165,1.375
+validation,"weight negative (sign flipped, flagged)",145,1.208
+validation,"weight exactly 47,500 (kept, flagged as capped)",301,2.508
+validation,market_index missing (filled with same-date mean),249,2.075
+validation,quote_signal missing,0,0.0
+validation,distance invalid under the lane rule (repaired),0,0.0
+validation,distance over 1.6 x straight line (kept: prices follow it),34,0.283
+validation,rows dropped,0,0.0

@@ -1,0 +1,10 @@
+measure,value
+suspect rows,677.0
+suspect share of labelled rows (%),1.41
+distinct lanes with a suspect row,602.0
+median ratio of high suspects,3.341
+median ratio of low suspects,0.288
+"ratio range of unflagged rows, min",0.807
+"ratio range of unflagged rows, max",1.219
+unflagged rows within 0.87 to 1.10 (%),98.3
+rows with ratio between 0.5 and 0.8 or between 1.3 and 2.0,0.0

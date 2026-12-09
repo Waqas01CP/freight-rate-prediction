@@ -12,7 +12,7 @@ Steps:
  5. Check the predictions against recent actual prices and draw the figures.
  6. Write results/RESULTS.md, a readable summary of all of the above.
 
-Runtime is roughly 15 to 25 minutes on a laptop, almost all of it in step 2.
+Runtime is about 20 minutes on a laptop, almost all of it in step 2.
 """
 
 from __future__ import annotations
@@ -209,10 +209,10 @@ def main():
 
     main_test = runner.get("main", chosen).test
     figures.predicted_vs_actual(main_test, f"Main test (Sep to Oct 2025): {chosen.name}")
-    figures.error_by_week({label: runner.get(split, cand).test
-                           for split in ("stability", "main") for label, cand in
-                           ((f"chosen, {split} test", chosen), (f"baseline, {split} test", compare["baseline"]),
-                            (f"trend required, {split} test", trend_choice))})
+    figures.error_by_week({
+        title: {label: runner.get(split, cand).test for label, cand in compare.items()}
+        for split, title in (("stability", "Stability test (train Jan to Jun)"), ("main", "Main test (train Jan to Aug)"))
+    })
     figures.error_by_month(month_table)
     figures.suspect_prices(ref_rule.ratio(labelled_clean))
     figures.distance_check(labelled_clean)

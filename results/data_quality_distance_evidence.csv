@@ -1,0 +1,12 @@
+measure,value
+rows over 1.6 x straight line,111.0
+their median straight-line miles,50.9
+all rows: median straight-line miles,806.9
+their median distance / lane median distance,1.0827
+"all rows: distance / lane median, min",0.7587
+"all rows: distance / lane median, max",1.2834
+rows more than 5% off their lane median distance,1455.0
+those rows: correlation of log distance gap and log price gap,0.268
+those rows: slope of log price gap on log distance gap,0.668
+shortest distance in labelled data (miles),70.0
+labelled rows at exactly the shortest distance,48.0

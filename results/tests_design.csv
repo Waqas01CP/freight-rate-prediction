@@ -1,0 +1,4 @@
+test,train_period,test_period,train_rows,test_rows,held_out_cities
+main,2025-01-01 to 2025-08-31,2025-09-01 to 2025-10-31,38477,9523,
+stability,2025-01-01 to 2025-06-30,2025-07-01 to 2025-08-31,28806,9671,
+unseen_city,2025-01-01 to 2025-08-31,2025-09-01 to 2025-10-31,28431,2516,"Bakersfield, Hartford, Memphis, New York, San Antonio, Toledo, Tulsa, Washington"

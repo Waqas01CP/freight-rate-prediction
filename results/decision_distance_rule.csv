@@ -1,0 +1,5 @@
+distance_rule,split,model,treatment,features,n_test,n_test_clean,MAE_all,MAPE_pct_all,RMSE_all,MAE_clean,MAPE_pct_clean,RMSE_clean,n_train,n_train_used
+lane,main,linear_gbm,drop,no_trend,9523,9379,97.8963,4.3014,630.8247,41.876,1.7841,62.3139,38477,37944
+lane,stability,linear_gbm,drop,no_trend,9671,9538,103.2554,4.3742,622.8883,51.2982,2.1187,74.9065,28806,28407
+straight_ratio,main,linear_gbm,drop,no_trend,9523,9379,97.7071,4.3408,630.6629,41.6836,1.8234,61.8166,38477,37943
+straight_ratio,stability,linear_gbm,drop,no_trend,9671,9538,103.4454,4.4238,623.0112,51.4744,2.1691,75.1582,28806,28406

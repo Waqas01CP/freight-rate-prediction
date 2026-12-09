@@ -49,20 +49,21 @@ def predicted_vs_actual(test: pd.DataFrame, title: str, name="predicted_vs_actua
     _save(fig, name)
 
 
-def error_by_week(series: dict[str, pd.DataFrame], name="error_by_week.png"):
-    """MAE per week of the test periods (rows without suspect prices), one line per model."""
-    fig, ax = plt.subplots(figsize=(9, 4.2))
+def error_by_week(tests: dict[str, dict[str, pd.DataFrame]], name="error_by_week.png"):
+    """MAE per week (rows without suspect prices): one panel per test, one line per configuration."""
+    fig, axes = plt.subplots(1, len(tests), figsize=(11, 4.2), sharey=True)
     colors = [MAIN, ACCENT, "#E0A458", "#5B7DB1"]
-    for (label, test), color in zip(series.items(), colors):
-        t = test[~test["suspect"]]
-        err = (t["predicted"] - t[config.TARGET]).abs()
-        weekly = err.groupby(t["date"].dt.to_period("W").dt.start_time).mean()
-        ax.plot(weekly.index, weekly.to_numpy(), marker="o", markersize=3, color=color, label=label)
-    ax.set_ylabel("Mean absolute error ($)")
-    ax.set_title("Error by week of the test periods (suspect prices excluded)", loc="left", fontsize=11)
-    ax.legend(frameon=False, fontsize=8)
-    _style(ax)
-    fig.autofmt_xdate()
+    for ax, (test_name, series) in zip(np.atleast_1d(axes), tests.items()):
+        for (label, test), color in zip(series.items(), colors):
+            t = test[~test["suspect"]]
+            err = (t["predicted"] - t[config.TARGET]).abs()
+            weekly = err.groupby(t["date"].dt.to_period("W").dt.start_time).mean()
+            ax.plot(weekly.index, weekly.to_numpy(), marker="o", markersize=3, color=color, label=label)
+        ax.set_title(test_name, loc="left", fontsize=11)
+        ax.tick_params(axis="x", rotation=35)
+        _style(ax)
+    np.atleast_1d(axes)[0].set_ylabel("Mean absolute error ($), suspect prices excluded")
+    np.atleast_1d(axes)[0].legend(frameon=False, fontsize=8)
     _save(fig, name)
 
 
@@ -70,6 +71,7 @@ def error_by_month(table: pd.DataFrame, name="error_by_month.png"):
     """Bar chart of MAE per test month for the chosen model and the baseline."""
     fig, ax = plt.subplots(figsize=(7.5, 4))
     pivot = table.pivot(index="month", columns="model", values="MAE_clean")
+    pivot = pivot[[c for c in ("chosen", "baseline", "trend required") if c in pivot.columns]]
     x = np.arange(len(pivot))
     width = 0.8 / len(pivot.columns)
     for i, (col, color) in enumerate(zip(pivot.columns, [MAIN, ACCENT, "#E0A458", "#5B7DB1"])):
@@ -137,7 +139,7 @@ def weight_problems(labelled: pd.DataFrame, name="weight_problems.png"):
     ax.hist(w[w < 0], bins=bins, color=ACCENT, label=f"negative weights ({(w < 0).sum()})")
     ax.hist(-w[w < 0], bins=bins, histtype="step", color=ACCENT, linestyle="--", label="negative weights, sign flipped")
     ax.annotate(f"{(w == config.WEIGHT_CAP).sum():,} loads at exactly {config.WEIGHT_CAP:,.0f} lb",
-                xy=(config.WEIGHT_CAP, (w == config.WEIGHT_CAP).sum()), xytext=(10_000, (w == config.WEIGHT_CAP).sum() * 0.9),
+                xy=(config.WEIGHT_CAP, (w == config.WEIGHT_CAP).sum()), xytext=(-45_000, (w == config.WEIGHT_CAP).sum() * 1.3),
                 arrowprops={"arrowstyle": "->", "color": INK}, fontsize=8)
     ax.set_xlabel("Weight (lb)")
     ax.set_ylabel("Loads")
@@ -190,7 +192,7 @@ def rate_per_mile_check(sep_oct: pd.DataFrame, nov_dec: pd.DataFrame, name="rate
         data += [a[config.TARGET] / a["distance"], b["predicted_rate"] / b["distance"]]
         labels += [f"{eq}\nSep-Oct actual", f"{eq}\nNov-Dec predicted"]
         colors += [MUTED, EQUIPMENT_COLORS[eq]]
-    bp = ax.boxplot(data, patch_artist=True, showfliers=False, widths=0.6)
+    bp = ax.boxplot(data, patch_artist=True, showfliers=False, widths=0.6, medianprops={"color": INK})
     for patch, color in zip(bp["boxes"], colors):
         patch.set_facecolor(color)
     ax.set_xticks(range(1, len(labels) + 1), labels, fontsize=7)

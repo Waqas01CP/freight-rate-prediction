@@ -20,6 +20,10 @@ def md_table(frame: pd.DataFrame, digits: int = 2) -> str:
         if str(v) in ("True", "False"):
             return "yes" if str(v) == "True" else ""
         if isinstance(v, float):
+            if v != v:  # NaN
+                return ""
+            if v.is_integer() and abs(v) >= 1 and digits > 2:
+                return f"{int(v):,}"
             return f"{v:,.{digits}f}"
         if isinstance(v, int):
             return f"{v:,}"
@@ -59,7 +63,7 @@ def write_results_markdown(path, *, runner, chosen, trend_choice, selection, dec
     dist_rule = pd.read_csv(res / "decision_distance_rule.csv")
     rpm = pd.read_csv(res / "check_rate_per_mile_by_equipment.csv")
     monthly = pd.read_csv(res / "data_quality_market_inputs_by_month.csv")
-    design = pd.read_csv(res / "tests_design.csv")
+    design = pd.read_csv(res / "tests_design.csv").fillna("")
 
     baseline = next(c for (s, c) in runner.results if s == "main" and c.model == "baseline"
                     and c.treatment == ("drop" if chosen.treatment == "robust" else chosen.treatment))
@@ -174,7 +178,11 @@ def write_results_markdown(path, *, runner, chosen, trend_choice, selection, dec
     dec_view = december[["date", "predicted_rate", "market_index_filled", "market_index_from_loads",
                          "quote_signal_filled", "quote_signal_from_loads"]].copy()
     dec_view["predicted_rate_if_trend_required"] = alt_december["predicted_rate"].to_numpy()
-    w(md_table(dec_view, 4))
+    for col in ("predicted_rate", "predicted_rate_if_trend_required"):
+        dec_view[col] = dec_view[col].map(lambda v: f"{v:,.2f}")
+    for col in ("market_index_filled", "quote_signal_filled"):
+        dec_view[col] = dec_view[col].map(lambda v: f"{v:.4f}")
+    w(md_table(dec_view))
     w("")
     w("## Predictions against recent prices")
     w("")

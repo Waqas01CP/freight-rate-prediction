@@ -11,10 +11,12 @@ test, or all labelled rows for the final model), so a test never leaks into them
       longer than 1.6 times it plus 70 miles). An invalid distance is replaced by the
       lane median, or for an unseen lane by the straight line times the typical ratio.
       No row in the data breaks this rule. A simpler rule (road over straight-line
-      distance above 1.6) flags 111 labelled and 34 validation rows, but they are all
-      short lanes where the coordinates are imprecise relative to the trip: their
-      prices follow the recorded distance, so the recorded distance is right. The
-      pipeline measures both rules (results/distance_rule_check.csv).
+      distance above 1.6) flags 111 labelled and 34 validation rows, but they are
+      short lanes (median 51 straight-line miles against 807 for all rows) where the
+      coordinates are imprecise relative to the trip, and on loads whose distance is
+      off their lane's median, price moves with the recorded distance. So the
+      recorded distance is kept. The pipeline measures both rules
+      (results/decision_distance_rule.csv, results/data_quality_distance_evidence.csv).
     * weight: negative weights have the shape of the normal weight distribution once
       the sign is flipped, so the sign is flipped. Missing weights are filled with the
       equipment's median weight. Weights of exactly 47,500 look capped, so they keep
@@ -28,9 +30,10 @@ test, or all labelled rows for the final model), so a test never leaks into them
     reference rate per mile is above 2.0 or below 0.5. The reference is the median
     of the same lane and equipment (5+ rows), else of the same lane (3+ rows) times
     the equipment's premium, else of the same equipment and distance band. On all
-    labelled rows no ratio falls between 0.5 and 0.8 or between 1.3 and 2.0: normal
-    loads sit at 0.76 to 1.29 and the rest at 0.1 to 0.5 or 2 to 7, so both thresholds
-    sit in empty gaps and small changes to them change nothing.
+    labelled rows no ratio falls between 0.5 and 0.8 or between 1.3 and 2.0: the
+    unflagged loads sit at 0.81 to 1.22 and the flagged ones below 0.5 or above 2.0
+    (medians 0.29 and 3.34), so both thresholds sit in empty gaps and moving them
+    within the gaps changes nothing.
 """
 
 from __future__ import annotations
