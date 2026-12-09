@@ -1,0 +1,151 @@
+"""Measurements of the data problems, written to results/ so every cleaning count is traceable.
+
+The cleaner and suspect-price rule used here are fitted on all labelled rows: these
+numbers describe the data, they do not feed any test.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from . import config
+from .cleaning import InputCleaner, SuspectPriceRule
+
+
+def cleaning_summary(labelled, validation, cleaner: InputCleaner, rule: SuspectPriceRule) -> pd.DataFrame:
+    """One row per rule: how many labelled and validation rows it touched."""
+    rows = []
+    frames = {"labelled": cleaner.transform(labelled), "validation": cleaner.transform(validation)}
+    raw = {"labelled": labelled, "validation": validation}
+    for name, out in frames.items():
+        r = raw[name]
+        counts = {
+            "rows": len(r),
+            "weight missing (filled with equipment median, flagged)": int(out["weight_missing"].sum()),
+            "weight negative (sign flipped, flagged)": int(out["weight_negative"].sum()),
+            f"weight exactly {config.WEIGHT_CAP:,.0f} (kept, flagged as capped)": int(out["weight_capped"].sum()),
+            "market_index missing (filled with same-date mean)": int(out["market_index_missing"].sum()),
+            "quote_signal missing": int(out["quote_signal_missing"].sum()),
+            "distance invalid under the lane rule (repaired)": int(out["distance_repaired"].sum()),
+            "distance over 1.6 x straight line (kept: prices follow it)": int(
+                (r["distance"] > config.MAX_ROAD_TO_STRAIGHT_RATIO * out["straight_miles"]).sum()),
+            "rows dropped": 0,
+        }
+        if name == "labelled":
+            ratio = rule.ratio(out)
+            counts["suspect price, high (rate per mile > 2.0 x reference)"] = int((ratio > config.SUSPECT_HIGH_RATIO).sum())
+            counts["suspect price, low (rate per mile < 0.5 x reference)"] = int((ratio < config.SUSPECT_LOW_RATIO).sum())
+        for rule_name, n in counts.items():
+            rows.append({"file": name, "rule": rule_name, "rows": n, "share_pct": round(100 * n / len(r), 3)})
+    return pd.DataFrame(rows)
+
+
+def suspect_ratio_histogram(labelled_clean, rule) -> pd.DataFrame:
+    """Counts of rate-per-mile / reference in bins: shows the empty gaps the thresholds sit in."""
+    ratio = rule.ratio(labelled_clean)
+    bins = [0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 1.05, 1.1, 1.15, 1.2, 1.3, 1.5, 2.0,
+            2.5, 3, 3.5, 4, 5, 10]
+    counts = pd.cut(ratio, bins).value_counts().sort_index()
+    out = pd.DataFrame({"ratio_bin": counts.index.astype(str), "rows": counts.to_numpy()})
+    out["flagged"] = [(iv.left >= config.SUSPECT_HIGH_RATIO) or (iv.right <= config.SUSPECT_LOW_RATIO)
+                      for iv in counts.index]
+    return out
+
+
+def suspect_spread(labelled_clean, rule) -> dict[str, pd.DataFrame]:
+    """Share of suspect prices by equipment, month, distance band and weight band."""
+    flag = rule.flag(labelled_clean)
+    f = labelled_clean.assign(suspect=flag)
+    groups = {
+        "equipment": f["equipment"],
+        "month": f["date"].dt.strftime("%Y-%m"),
+        "distance_band": pd.qcut(f["distance"], 5).astype(str),
+        "weight_band": pd.qcut(f["weight"], 5, duplicates="drop").astype(str),
+        "reference_level": rule.reference_level(labelled_clean),
+    }
+    out = {}
+    for name, key in groups.items():
+        g = f.groupby(key)["suspect"].agg(rows="size", suspect="sum")
+        g["suspect_pct"] = (100 * g["suspect"] / g["rows"]).round(2)
+        out[name] = g.reset_index().rename(columns={key.name if key.name else "index": name})
+    ratio = rule.ratio(labelled_clean)
+    lanes = labelled_clean.loc[flag, ["pickup", "delivery"]].drop_duplicates()
+    out["overview"] = pd.DataFrame([
+        {"measure": "suspect rows", "value": int(flag.sum())},
+        {"measure": "suspect share of labelled rows (%)", "value": round(100 * flag.mean(), 3)},
+        {"measure": "distinct lanes with a suspect row", "value": len(lanes)},
+        {"measure": "median ratio of high suspects", "value": round(float(ratio[ratio > config.SUSPECT_HIGH_RATIO].median()), 3)},
+        {"measure": "median ratio of low suspects", "value": round(float(ratio[ratio < config.SUSPECT_LOW_RATIO].median()), 3)},
+        {"measure": "ratio range of unflagged rows, min", "value": round(float(ratio[~flag].min()), 3)},
+        {"measure": "ratio range of unflagged rows, max", "value": round(float(ratio[~flag].max()), 3)},
+        {"measure": "unflagged rows within 0.87 to 1.10 (%)", "value": round(100 * float(ratio[~flag].between(0.87, 1.10).mean()), 2)},
+        {"measure": "rows with ratio between 0.5 and 0.8 or between 1.3 and 2.0",
+         "value": int((ratio.between(0.5, 0.8) | ratio.between(1.3, 2.0)).sum())},
+    ])
+    return out
+
+
+def distance_evidence(labelled, cleaner) -> pd.DataFrame:
+    """Why distances above 1.6 x the straight line are kept.
+
+    For those rows, compare (a) distance over the lane's median distance with (b) price
+    over the lane-and-equipment median price. If the distance were wrong, the price
+    would not follow it.
+    """
+    out = cleaner.transform(labelled)
+    lane_med = out.groupby(["pickup", "delivery"])["distance"].transform("median")
+    price_med = out.groupby(["pickup", "delivery", "equipment"])[config.TARGET].transform("median")
+    ratio_straight = out["distance"] / out["straight_miles"]
+    high = ratio_straight > config.MAX_ROAD_TO_STRAIGHT_RATIO
+    d = np.log(out["distance"] / lane_med)
+    p = np.log(out[config.TARGET] / price_med)
+    off_lane = (out["distance"] / lane_med - 1).abs() > 0.05
+    rows = [
+        {"measure": "rows over 1.6 x straight line", "value": int(high.sum())},
+        {"measure": "their median straight-line miles", "value": round(float(out.loc[high, "straight_miles"].median()), 1)},
+        {"measure": "all rows: median straight-line miles", "value": round(float(out["straight_miles"].median()), 1)},
+        {"measure": "their median distance / lane median distance", "value": round(float((out["distance"] / lane_med)[high].median()), 4)},
+        {"measure": "all rows: distance / lane median, min", "value": round(float((out["distance"] / lane_med).min()), 4)},
+        {"measure": "all rows: distance / lane median, max", "value": round(float((out["distance"] / lane_med).max()), 4)},
+        {"measure": "rows more than 5% off their lane median distance", "value": int(off_lane.sum())},
+        {"measure": "those rows: correlation of log distance gap and log price gap",
+         "value": round(float(np.corrcoef(d[off_lane], p[off_lane])[0, 1]), 3)},
+        {"measure": "those rows: slope of log price gap on log distance gap",
+         "value": round(float(np.polyfit(d[off_lane], p[off_lane], 1)[0]), 3)},
+        {"measure": "shortest distance in labelled data (miles)", "value": float(labelled["distance"].min())},
+        {"measure": "labelled rows at exactly the shortest distance", "value": int((labelled["distance"] == labelled["distance"].min()).sum())},
+    ]
+    return pd.DataFrame(rows)
+
+
+def market_inputs_by_month(labelled_clean, validation_clean, rule) -> pd.DataFrame:
+    """Monthly price level against the market inputs, and how quote_signal relates to price.
+
+    relative_price is the rate per mile over the reference rate of the lane (suspect
+    rows excluded). quote_signal_corr_within_day is the correlation of quote_signal with
+    each load's price relative to its own day's average, so day-level effects drop out.
+    """
+    clean = labelled_clean[~rule.flag(labelled_clean)].copy()
+    clean["relative_price"] = clean[config.TARGET] / clean["distance"] / rule.reference_rpm(clean)
+    clean["month"] = clean["date"].dt.strftime("%Y-%m")
+    day_mean = clean.groupby("date")["relative_price"].transform("mean")
+    clean["within_day"] = np.log(clean["relative_price"] / day_mean)
+
+    def summarise(f, with_price):
+        row = {
+            "loads": len(f),
+            "market_index_mean": f["market_index"].mean(),
+            "quote_signal_mean": f["quote_signal"].mean(),
+            "quote_signal_within_day_std": f.groupby("date")["quote_signal"].std().mean(),
+            "quote_signal_daily_mean_std": f.groupby("date")["quote_signal"].mean().std(),
+        }
+        if with_price:
+            row["relative_price_mean"] = f["relative_price"].mean()
+            row["quote_signal_corr_within_day"] = np.corrcoef(f["within_day"], f["quote_signal"])[0, 1]
+        return row
+
+    rows = [{"month": m, "file": "labelled", **summarise(f, True)} for m, f in clean.groupby("month")]
+    v = validation_clean.assign(month=validation_clean["date"].dt.strftime("%Y-%m"))
+    rows += [{"month": m, "file": "validation", **summarise(f, False)} for m, f in v.groupby("month")]
+    return pd.DataFrame(rows).round(4)

@@ -1,0 +1,230 @@
+"""The candidate models (decision D6) and the pipeline that wraps cleaning around them.
+
+All models learn log(price) and return log(price); ``RatePipeline`` turns that back
+into dollars. ``robust=True`` switches each model to a loss that resists outliers
+(decision D3, treatment b).
+
+* ``LaneMedianBaseline``  usual rate per mile of the lane times distance.
+* ``LogLinearModel``      linear regression on log price.
+* ``BoostedModel``        gradient boosting on log price, time trend as a plain input.
+* ``LinearPlusBoosted``   linear regression first, then gradient boosting on what it
+                          leaves unexplained. Trees cannot carry a trend beyond the last
+                          month they saw; here the linear part carries it and the trees
+                          only learn non-linear effects that do not depend on time.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import HistGradientBoostingRegressor
+from sklearn.linear_model import HuberRegressor, Ridge
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+from . import config
+from .cleaning import InputCleaner, SuspectPriceRule
+from .features import FeatureSet, base_columns, optional_columns
+
+TREATMENTS = ["drop", "robust", "keep"]
+
+
+# ---------------------------------------------------------------------------
+# Model 1: lane median baseline
+# ---------------------------------------------------------------------------
+class LaneMedianBaseline:
+    """Median rate per mile of (pickup, delivery, equipment) times distance.
+
+    Thin or unseen groups fall back to the lane's median adjusted for equipment, then
+    to the equipment's median in the same distance band. Uses no time information, so
+    it predicts every future month at the average level of the training months.
+    """
+
+    def __init__(self, features: FeatureSet, robust: bool = False):
+        self.features = features  # unused: the baseline only looks at lane and distance
+
+    def fit(self, frame: pd.DataFrame, y_log: pd.Series) -> "LaneMedianBaseline":
+        rpm = np.exp(y_log) / frame["distance"]
+        keys = frame[["pickup", "delivery", "equipment"]].assign(rpm=rpm)
+
+        stats = keys.groupby(["pickup", "delivery", "equipment"])["rpm"].agg(["median", "size"])
+        self.lane_eq_ = stats.loc[stats["size"] >= config.MIN_GROUP_ROWS, "median"]
+        stats = keys.groupby(["pickup", "delivery"])["rpm"].agg(["median", "size"])
+        self.lane_ = stats.loc[stats["size"] >= config.MIN_GROUP_ROWS, "median"]
+        overall = rpm.median()
+        self.equipment_factor_ = keys.groupby("equipment")["rpm"].median() / overall
+
+        self.band_edges_ = np.unique(np.quantile(frame["distance"], np.linspace(0, 1, 11)))
+        keys["band"] = self._band(frame["distance"])
+        self.eq_band_ = keys.groupby(["equipment", "band"])["rpm"].median()
+        return self
+
+    def _band(self, distance):
+        return np.clip(np.searchsorted(self.band_edges_, distance, side="right") - 1, 0, len(self.band_edges_) - 2)
+
+    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        idx = frame.index
+        lane_eq = self.lane_eq_.reindex(pd.MultiIndex.from_frame(frame[["pickup", "delivery", "equipment"]]))
+        lane = self.lane_.reindex(pd.MultiIndex.from_frame(frame[["pickup", "delivery"]]))
+        lane = lane.to_numpy() * frame["equipment"].map(self.equipment_factor_).to_numpy()
+        band = self.eq_band_.reindex(pd.MultiIndex.from_arrays([frame["equipment"], self._band(frame["distance"])]))
+        rpm = pd.Series(lane_eq.to_numpy(), index=idx).fillna(pd.Series(lane, index=idx))
+        rpm = rpm.fillna(pd.Series(band.to_numpy(), index=idx))
+        return np.log(rpm.to_numpy() * frame["distance"].to_numpy())
+
+
+# ---------------------------------------------------------------------------
+# Model 2: linear regression on log price
+# ---------------------------------------------------------------------------
+class LogLinearModel:
+    """Linear regression on log price.
+
+    Inputs: log distance, equipment, weight and its flags, coordinates, day of week,
+    the optional inputs of the feature set, and one indicator per pickup city and per
+    delivery city. A city never seen in training gets no indicator, so its location
+    effect comes from the coordinates alone. Ridge (squared loss) by default; Huber
+    loss when robust, which caps the influence of rows with very large residuals.
+    """
+
+    def __init__(self, features: FeatureSet, robust: bool = False):
+        self.features = features
+        self.robust = robust
+
+    def _design(self, frame: pd.DataFrame) -> pd.DataFrame:
+        X = pd.concat([base_columns(frame), optional_columns(frame, self.features)], axis=1)
+        X["pickup"] = frame["pickup"].to_numpy()
+        X["delivery"] = frame["delivery"].to_numpy()
+        return X
+
+    def fit(self, frame: pd.DataFrame, y_log: pd.Series) -> "LogLinearModel":
+        X = self._design(frame)
+        numeric = [c for c in X.columns if c not in ("pickup", "delivery")]
+        encode = ColumnTransformer(
+            [
+                ("num", StandardScaler(), numeric),
+                ("city", OneHotEncoder(handle_unknown="ignore", sparse_output=False), ["pickup", "delivery"]),
+            ]
+        )
+        regressor = (
+            HuberRegressor(epsilon=1.35, alpha=1.0, max_iter=2000)
+            if self.robust
+            else Ridge(alpha=1.0)
+        )
+        self.pipe_ = make_pipeline(encode, regressor).fit(X, y_log)
+        return self
+
+    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        return self.pipe_.predict(self._design(frame))
+
+
+# ---------------------------------------------------------------------------
+# Model 3: gradient boosting
+# ---------------------------------------------------------------------------
+def _boosting(robust: bool) -> HistGradientBoostingRegressor:
+    return HistGradientBoostingRegressor(
+        loss="absolute_error" if robust else "squared_error",
+        random_state=config.SEED,
+        **config.GBM_PARAMS,
+    )
+
+
+class BoostedModel:
+    """Gradient boosting on log price; the trend is just another input to the trees."""
+
+    def __init__(self, features: FeatureSet, robust: bool = False):
+        self.features = features
+        self.robust = robust
+
+    def _design(self, frame):
+        return pd.concat([base_columns(frame), optional_columns(frame, self.features)], axis=1)
+
+    def fit(self, frame, y_log):
+        self.model_ = _boosting(self.robust).fit(self._design(frame), y_log)
+        return self
+
+    def predict(self, frame):
+        return self.model_.predict(self._design(frame))
+
+
+class LinearPlusBoosted:
+    """Linear model for the trend and main effects, boosting for what is left.
+
+    The boosting stage never sees the time trend, so its correction is the same in
+    any month and the linear trend carries forward into Nov and Dec.
+    """
+
+    def __init__(self, features: FeatureSet, robust: bool = False):
+        self.features = features
+        self.robust = robust
+        self.linear = LogLinearModel(features, robust)
+        self.no_trend = FeatureSet(features.market_index, features.quote_signal, trend=False)
+
+    def _design(self, frame):
+        return pd.concat([base_columns(frame), optional_columns(frame, self.no_trend)], axis=1)
+
+    def fit(self, frame, y_log):
+        self.linear.fit(frame, y_log)
+        residual = y_log - self.linear.predict(frame)
+        self.booster_ = _boosting(self.robust).fit(self._design(frame), residual)
+        return self
+
+    def predict(self, frame):
+        return self.linear.predict(frame) + self.booster_.predict(self._design(frame))
+
+
+MODELS = {
+    "baseline": LaneMedianBaseline,
+    "linear": LogLinearModel,
+    "gbm": BoostedModel,
+    "linear_gbm": LinearPlusBoosted,
+}
+
+
+# ---------------------------------------------------------------------------
+# One candidate = model + suspect-price treatment + feature set
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Candidate:
+    model: str
+    treatment: str
+    features: FeatureSet
+
+    @property
+    def name(self) -> str:
+        return f"{self.model} | {self.treatment} | {self.features.name}"
+
+
+class RatePipeline:
+    """Cleaning, suspect-price treatment and model, fitted together on one frame.
+
+    ``fit`` sees only the rows it is given; every learned value (repair values,
+    suspect thresholds' reference rates, encodings, scalers, model weights) comes
+    from them. ``predict`` never needs a price.
+    """
+
+    def __init__(self, candidate: Candidate, distance_rule: str = "lane"):
+        self.candidate = candidate
+        self.distance_rule = distance_rule
+
+    def fit(self, labelled: pd.DataFrame) -> "RatePipeline":
+        self.cleaner_ = InputCleaner(self.distance_rule).fit(labelled)
+        clean = self.cleaner_.transform(labelled)
+        self.suspect_rule_ = SuspectPriceRule().fit(clean)
+        suspect = self.suspect_rule_.flag(clean)
+        self.n_fit_rows_ = len(clean)
+        self.n_suspect_in_fit_ = int(suspect.sum())
+        if self.candidate.treatment == "drop":
+            clean = clean[~suspect]
+        robust = self.candidate.treatment == "robust"
+        self.model_ = MODELS[self.candidate.model](self.candidate.features, robust)
+        self.model_.fit(clean, np.log(clean[config.TARGET]))
+        self.n_model_rows_ = len(clean)
+        return self
+
+    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        inputs = frame.drop(columns=[config.TARGET], errors="ignore")
+        clean = self.cleaner_.transform(inputs)
+        return np.exp(self.model_.predict(clean))

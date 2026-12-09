@@ -1,0 +1,9 @@
+# Spotter's scorer requirements were: matplotlib>=3.8,<4  numpy>=1.26,<3  pandas>=2.0,<3
+# Each line below keeps that range and pins the exact version this project was run with.
+matplotlib>=3.8,<4,==3.11.2
+numpy>=1.26,<3,==2.5.5
+pandas>=2.0,<3,==2.3.3
+# Needed by the pipeline and its tests
+scikit-learn==1.9.1
+scipy==1.18.1
+pytest==9.2.0
