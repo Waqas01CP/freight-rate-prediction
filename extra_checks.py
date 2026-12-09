@@ -84,7 +84,7 @@ def main():
     models.MODELS.update(originals)
 
     config.RESULTS_DIR.mkdir(exist_ok=True)
-    pd.DataFrame(rows).round(4).to_csv(config.RESULTS_DIR / "extra_checks.csv", index=False)
+    pd.DataFrame(rows).round(4).to_csv(config.RESULTS_DIR / "extra_checks.csv", index=False, lineterminator="\n")
 
 
 if __name__ == "__main__":

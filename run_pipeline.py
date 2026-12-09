@@ -55,7 +55,7 @@ class Log:
 
 
 def save(frame: pd.DataFrame, name: str, round_to=4):
-    frame.round(round_to).to_csv(RESULTS / name, index=False)
+    frame.round(round_to).to_csv(RESULTS / name, index=False, lineterminator="\n")
 
 
 def main():
@@ -174,10 +174,10 @@ def main():
     log("Training the chosen configuration on all labelled loads (Jan to Oct 2025)")
     final = fit_final(chosen, labelled)
     predictions = predict_validation(final, validation)
-    predictions.to_csv(config.PREDICTIONS_CSV, index=False)
+    predictions.to_csv(config.PREDICTIONS_CSV, index=False, lineterminator="\n")
     fill = december_market_fill(december, validation)
     december_out = predict_december(final, december, fill)
-    december_out.to_csv(config.DECEMBER_CSV, index=False)
+    december_out.to_csv(config.DECEMBER_CSV, index=False, lineterminator="\n")
     coords = final.cleaner_.city_coords_.loc[["Lexington", "Fort Wayne"]].reset_index()
     december_record = december_out.copy()
     december_record["market_index_filled"] = fill["market_index"].to_numpy()
@@ -195,9 +195,9 @@ def main():
     alt_dir = RESULTS / "alternative_trend_required"
     alt_dir.mkdir(exist_ok=True)
     alt_pred = predict_validation(alt, validation)
-    alt_pred.to_csv(alt_dir / "validation_predictions.csv", index=False)
+    alt_pred.to_csv(alt_dir / "validation_predictions.csv", index=False, lineterminator="\n")
     alt_dec = predict_december(alt, december, fill)
-    alt_dec.to_csv(alt_dir / "december_chart_inputs.csv", index=False)
+    alt_dec.to_csv(alt_dir / "december_chart_inputs.csv", index=False, lineterminator="\n")
 
     # ------------------------------------------------------------------ 5. checks and figures
     sep_oct = labelled_clean[in_period(labelled_clean, ("2025-09-01", "2025-10-31"))]

@@ -1,0 +1,6 @@
+# Store and check out every text file with LF line endings on all systems.
+* text=auto eol=lf
+# Byte-for-byte copies of Spotter's files and the data: never converted.
+score.py -text
+*.csv -text
+*.png binary
