@@ -1,13 +1,25 @@
 test,month,model,configuration,MAE_all,MAE_clean,mean_signed_error_pct_clean
-main,2025-09,chosen,linear_gbm | drop | no_trend,95.2278,43.9589,-0.6401
-main,2025-10,chosen,linear_gbm | drop | no_trend,100.4642,39.8659,-0.8676
-main,2025-09,baseline,baseline | drop | no_trend,133.0413,82.2105,-0.7649
-main,2025-10,baseline,baseline | drop | no_trend,138.4036,78.4163,-1.0722
-main,2025-09,trend required,gbm | drop | trend+market_index+quote_signal,110.0459,58.9855,-1.764
-main,2025-10,trend required,gbm | drop | trend+market_index+quote_signal,111.2378,50.8247,-1.6731
-stability,2025-07,chosen,linear_gbm | drop | no_trend,118.8525,65.0787,-2.1073
-stability,2025-08,chosen,linear_gbm | drop | no_trend,87.1569,37.0593,0.7291
-stability,2025-07,baseline,baseline | drop | no_trend,148.6712,95.2028,-2.3176
-stability,2025-08,baseline,baseline | drop | no_trend,128.2643,78.6337,0.7407
-stability,2025-07,trend required,gbm | drop | trend+market_index+quote_signal,133.8612,80.2135,1.5818
-stability,2025-08,trend required,gbm | drop | trend+market_index+quote_signal,157.4365,108.5114,2.4423
+may_jun,2025-05,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,95.9905,50.857,-1.7975
+may_jun,2025-06,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,147.6689,85.6398,-3.274
+may_jun,2025-05,baseline,baseline | drop | no_trend,173.6148,129.8192,-4.7359
+may_jun,2025-06,baseline,baseline | drop | no_trend,239.7991,178.4158,-6.9518
+may_jun,2025-05,best with a time trend,gbm | drop | trend+market_index+quote_signal,75.9257,30.5027,-0.4258
+may_jun,2025-06,best with a time trend,gbm | drop | trend+market_index+quote_signal,160.1183,98.4802,-3.3191
+jul_aug,2025-07,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,92.7602,38.6743,-0.3872
+jul_aug,2025-08,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,134.5805,85.3485,1.2439
+jul_aug,2025-07,baseline,baseline | drop | no_trend,148.6712,95.2028,-2.3176
+jul_aug,2025-08,baseline,baseline | drop | no_trend,128.2643,78.6337,0.7407
+jul_aug,2025-07,best with a time trend,gbm | drop | trend+market_index+quote_signal,133.8612,80.2135,1.5818
+jul_aug,2025-08,best with a time trend,gbm | drop | trend+market_index+quote_signal,157.4365,108.5114,2.4423
+sep_oct,2025-09,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,86.9451,35.6217,0.8975
+sep_oct,2025-10,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,93.858,33.2264,0.2969
+sep_oct,2025-09,baseline,baseline | drop | no_trend,133.0413,82.2105,-0.7649
+sep_oct,2025-10,baseline,baseline | drop | no_trend,138.4036,78.4163,-1.0722
+sep_oct,2025-09,best with a time trend,gbm | drop | trend+market_index+quote_signal,110.0459,58.9855,-1.764
+sep_oct,2025-10,best with a time trend,gbm | drop | trend+market_index+quote_signal,111.2378,50.8247,-1.6731
+unseen_city,2025-09,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,97.2995,38.0773,0.6917
+unseen_city,2025-10,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,95.3009,36.793,0.0755
+unseen_city,2025-09,baseline,baseline | drop | no_trend,141.4825,82.9032,-0.4257
+unseen_city,2025-10,baseline,baseline | drop | no_trend,140.8019,82.6126,-0.7258
+unseen_city,2025-09,best with a time trend,gbm | drop | trend+market_index+quote_signal,130.1217,71.6301,-2.1715
+unseen_city,2025-10,best with a time trend,gbm | drop | trend+market_index+quote_signal,120.0032,61.7309,-2.0589

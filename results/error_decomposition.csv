@@ -1,0 +1,13 @@
+test,model,configuration,rows,log_error_std,day_level_std,within_day_std,day_level_share_of_variance_pct,mean_log_error_pct,MAE_clean,MAE_clean_with_perfect_daily_level
+may_jun,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,9571,0.0224,0.0089,0.0206,15.7133,-2.5831,68.0103,37.1439
+may_jun,previous choice,linear_gbm | drop | no_trend,9571,0.0248,0.0155,0.0195,38.6769,-5.8659,141.5755,37.625
+may_jun,baseline,baseline | drop | no_trend,9571,0.0465,0.0168,0.0433,13.0914,-6.1133,153.7849,80.6364
+jul_aug,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,9538,0.0363,0.0109,0.0346,8.9955,0.3484,61.6297,53.5808
+jul_aug,previous choice,linear_gbm | drop | no_trend,9538,0.0256,0.0176,0.0186,47.115,-0.7476,51.2982,34.9408
+jul_aug,baseline,baseline | drop | no_trend,9538,0.0463,0.0207,0.0414,20.0666,-0.9238,87.0538,75.4217
+sep_oct,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,9379,0.0191,0.006,0.0182,9.9115,0.5718,34.4027,30.5504
+sep_oct,previous choice,linear_gbm | drop | no_trend,9379,0.0217,0.0092,0.0197,17.8702,-0.7822,41.876,36.3892
+sep_oct,baseline,baseline | drop | no_trend,9379,0.042,0.0118,0.0403,7.8763,-1.0135,80.2796,74.992
+unseen_city,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,2477,0.0234,0.0078,0.0221,11.0721,0.3479,37.4199,34.6435
+unseen_city,previous choice,linear_gbm | drop | no_trend,2477,0.0234,0.0094,0.0214,16.1143,-0.8539,46.1574,40.5415
+unseen_city,baseline,baseline | drop | no_trend,2477,0.0473,0.0132,0.0454,7.8504,-0.6925,82.7544,78.0697

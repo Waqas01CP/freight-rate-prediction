@@ -1,10 +1,7 @@
 equipment,what,loads,mean,median,p10,p90,mean_relative_to_lane_rate
 Dry Van,Sep to Oct actual (suspect prices excluded),5275,2.1015,2.0511,1.8489,2.4192,1.0043
-Dry Van,Nov to Dec predicted (chosen),6780,2.0857,2.041,1.844,2.3981,0.998
-Dry Van,Nov to Dec predicted (trend required),6780,2.1089,2.0638,1.8776,2.4027,1.0096
+Dry Van,Nov to Dec predicted,6780,2.1056,2.0662,1.8715,2.39,1.0082
 Flatbed,Sep to Oct actual (suspect prices excluded),1746,2.29,2.2388,2.0122,2.6506,1.0114
-Flatbed,Nov to Dec predicted (chosen),2169,2.2538,2.2067,1.9934,2.5853,1.0055
-Flatbed,Nov to Dec predicted (trend required),2169,2.2365,2.2026,2.0025,2.5109,0.9989
+Flatbed,Nov to Dec predicted,2169,2.2481,2.2181,2.0015,2.5222,1.0042
 Reefer,Sep to Oct actual (suspect prices excluded),2358,2.3702,2.3176,2.0867,2.7395,1.0096
-Reefer,Nov to Dec predicted (chosen),3051,2.3516,2.3003,2.0726,2.6991,1.0064
-Reefer,Nov to Dec predicted (trend required),3051,2.3208,2.2752,2.0778,2.6164,0.9943
+Reefer,Nov to Dec predicted,3051,2.3332,2.2916,2.0925,2.6243,0.9998

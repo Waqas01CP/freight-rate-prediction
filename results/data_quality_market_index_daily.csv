@@ -1,0 +1,24 @@
+measure,value
+days,304.0
+corr: daily price level vs daily market_index,0.7017
+corr within month (both minus their month mean): price vs market_index,0.7719
+"corr: price vs market_index deviation, trailing 7 days",0.2154
+"corr: price vs market_index deviation, centred 7 days",0.2732
+corr: price minus its weekday mean vs trailing deviation,-0.0208
+corr: price minus its weekday mean vs centred deviation,0.0318
+std of daily market_index,0.1665
+std of trailing deviation,0.0737
+weekday Mon: mean relative price,0.9939
+weekday Tue: mean relative price,0.9997
+weekday Wed: mean relative price,1.0075
+weekday Thu: mean relative price,1.011
+weekday Fri: mean relative price,1.0061
+weekday Sat: mean relative price,0.998
+weekday Sun: mean relative price,0.9917
+weekday Mon: mean trailing deviation,-0.0819
+weekday Tue: mean trailing deviation,-0.0103
+weekday Wed: mean trailing deviation,0.072
+weekday Thu: mean trailing deviation,0.0988
+weekday Fri: mean trailing deviation,0.051
+weekday Sat: mean trailing deviation,-0.0334
+weekday Sun: mean trailing deviation,-0.0933

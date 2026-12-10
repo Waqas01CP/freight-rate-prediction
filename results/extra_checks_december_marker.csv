@@ -1,0 +1,7 @@
+configuration,mean_change_25_to_31_dec_pct,min_change_pct,max_change_pct
+gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,-0.4895,-0.8792,-0.1739
+gbm | drop | no_trend+market_index+early_year_jan_feb+quarter_end,1.1337,0.7464,1.4914
+gbm | drop | no_trend+early_year_jan_feb+quarter_end,1.237,0.9732,1.448
+linear_gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,2.5103,2.5103,2.5103
+linear_gbm | drop | no_trend+market_index+early_year_jan_feb+quarter_end,2.9736,2.9736,2.9736
+linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end,2.7238,2.7238,2.7238

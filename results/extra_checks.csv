@@ -1,29 +1,43 @@
 check,variant,model,split,MAE_all,MAE_clean,MAPE_pct_clean
-boosting settings,settings in config.py,gbm,main,99.4242,43.421,1.9038
-boosting settings,settings in config.py,gbm,stability,105.1959,53.2627,2.2623
-boosting settings,settings in config.py,linear_gbm,main,97.8963,41.876,1.7841
-boosting settings,settings in config.py,linear_gbm,stability,103.2554,51.2982,2.1187
-boosting settings,max_iter 800,gbm,main,99.5618,43.5605,1.906
-boosting settings,max_iter 800,gbm,stability,105.6451,53.7003,2.2806
-boosting settings,max_iter 800,linear_gbm,main,98.5055,42.4966,1.8058
-boosting settings,max_iter 800,linear_gbm,stability,104.0553,52.1385,2.1578
-boosting settings,max_leaf_nodes 63,gbm,main,99.9025,43.9084,1.9307
-boosting settings,max_leaf_nodes 63,gbm,stability,105.9121,53.9835,2.3041
-boosting settings,max_leaf_nodes 63,linear_gbm,main,98.0776,42.0728,1.7908
-boosting settings,max_leaf_nodes 63,linear_gbm,stability,103.9334,51.9935,2.1497
-boosting settings,min_samples_leaf 20,gbm,main,99.4387,43.4322,1.9038
-boosting settings,min_samples_leaf 20,gbm,stability,105.2041,53.26,2.2615
-boosting settings,min_samples_leaf 20,linear_gbm,main,97.828,41.7973,1.7841
-boosting settings,min_samples_leaf 20,linear_gbm,stability,103.414,51.4469,2.127
-boosting settings,learning_rate 0.1,gbm,main,99.9631,43.9518,1.9219
-boosting settings,learning_rate 0.1,gbm,stability,106.0275,54.1192,2.3025
-boosting settings,learning_rate 0.1,linear_gbm,main,98.3867,42.3687,1.804
-boosting settings,learning_rate 0.1,linear_gbm,stability,104.3092,52.4009,2.1675
-lane indicators in the linear part,with lane indicators,linear,main,98.9408,42.9818,1.8176
-lane indicators in the linear part,with lane indicators,linear,stability,104.6951,52.7526,2.1776
-lane indicators in the linear part,with lane indicators,linear_gbm,main,97.9407,41.9949,1.7791
-lane indicators in the linear part,with lane indicators,linear_gbm,stability,104.2589,52.3199,2.164
-quarter-end ramp input,with quarter-end ramp,linear,main,109.3829,53.51,2.2867
-quarter-end ramp input,with quarter-end ramp,linear,stability,116.276,64.4859,2.6187
-quarter-end ramp input,with quarter-end ramp,linear_gbm,main,114.1036,58.3213,2.4474
-quarter-end ramp input,with quarter-end ramp,linear_gbm,stability,113.2819,61.4463,2.5456
+boosting settings,settings in config.py,gbm,may_jun,194.5524,141.9106,5.6962
+boosting settings,settings in config.py,gbm,jul_aug,105.1959,53.2627,2.2623
+boosting settings,settings in config.py,gbm,sep_oct,99.4242,43.421,1.9038
+boosting settings,settings in config.py,linear_gbm,may_jun,194.2507,141.5755,5.672
+boosting settings,settings in config.py,linear_gbm,jul_aug,103.2554,51.2982,2.1187
+boosting settings,settings in config.py,linear_gbm,sep_oct,97.8963,41.876,1.7841
+boosting settings,max_iter 800,gbm,may_jun,194.6043,141.9567,5.6991
+boosting settings,max_iter 800,gbm,jul_aug,105.6451,53.7003,2.2806
+boosting settings,max_iter 800,gbm,sep_oct,99.5618,43.5605,1.906
+boosting settings,max_iter 800,linear_gbm,may_jun,194.2191,141.5489,5.6713
+boosting settings,max_iter 800,linear_gbm,jul_aug,104.0553,52.1385,2.1578
+boosting settings,max_iter 800,linear_gbm,sep_oct,98.5055,42.4966,1.8058
+boosting settings,max_leaf_nodes 63,gbm,may_jun,194.7721,142.1035,5.7107
+boosting settings,max_leaf_nodes 63,gbm,jul_aug,105.9121,53.9835,2.3041
+boosting settings,max_leaf_nodes 63,gbm,sep_oct,99.9025,43.9084,1.9307
+boosting settings,max_leaf_nodes 63,linear_gbm,may_jun,194.2389,141.5414,5.6708
+boosting settings,max_leaf_nodes 63,linear_gbm,jul_aug,103.9334,51.9935,2.1497
+boosting settings,max_leaf_nodes 63,linear_gbm,sep_oct,98.0776,42.0728,1.7908
+boosting settings,min_samples_leaf 20,gbm,may_jun,194.5213,141.8781,5.6954
+boosting settings,min_samples_leaf 20,gbm,jul_aug,105.2041,53.26,2.2615
+boosting settings,min_samples_leaf 20,gbm,sep_oct,99.4387,43.4322,1.9038
+boosting settings,min_samples_leaf 20,linear_gbm,may_jun,194.0704,141.3935,5.668
+boosting settings,min_samples_leaf 20,linear_gbm,jul_aug,103.414,51.4469,2.127
+boosting settings,min_samples_leaf 20,linear_gbm,sep_oct,97.828,41.7973,1.7841
+boosting settings,learning_rate 0.1,gbm,may_jun,194.3995,141.754,5.6977
+boosting settings,learning_rate 0.1,gbm,jul_aug,106.0275,54.1192,2.3025
+boosting settings,learning_rate 0.1,gbm,sep_oct,99.9631,43.9518,1.9219
+boosting settings,learning_rate 0.1,linear_gbm,may_jun,194.1682,141.4841,5.6678
+boosting settings,learning_rate 0.1,linear_gbm,jul_aug,104.3092,52.4009,2.1675
+boosting settings,learning_rate 0.1,linear_gbm,sep_oct,98.3867,42.3687,1.804
+lane indicators in the linear part,with lane indicators,linear,may_jun,195.8421,143.1793,5.6732
+lane indicators in the linear part,with lane indicators,linear,jul_aug,104.6951,52.7526,2.1776
+lane indicators in the linear part,with lane indicators,linear,sep_oct,98.9408,42.9818,1.8176
+lane indicators in the linear part,with lane indicators,linear_gbm,may_jun,194.6101,141.9135,5.6737
+lane indicators in the linear part,with lane indicators,linear_gbm,jul_aug,104.2589,52.3199,2.164
+lane indicators in the linear part,with lane indicators,linear_gbm,sep_oct,97.9407,41.9949,1.7791
+quarter-end ramp input,with quarter-end ramp,linear,may_jun,183.6898,131.056,5.1069
+quarter-end ramp input,with quarter-end ramp,linear,jul_aug,116.276,64.4859,2.6187
+quarter-end ramp input,with quarter-end ramp,linear,sep_oct,109.3829,53.51,2.2867
+quarter-end ramp input,with quarter-end ramp,linear_gbm,may_jun,180.5277,127.8527,5.134
+quarter-end ramp input,with quarter-end ramp,linear_gbm,jul_aug,113.2819,61.4463,2.5456
+quarter-end ramp input,with quarter-end ramp,linear_gbm,sep_oct,114.1036,58.3213,2.4474

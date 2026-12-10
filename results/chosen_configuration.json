@@ -1,13 +1,22 @@
 {
-  "model": "linear_gbm",
+  "name": "gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end",
+  "model": "gbm",
   "suspect_price_treatment": "drop",
   "time_trend": false,
   "market_index": false,
-  "quote_signal": false,
-  "name": "linear_gbm | drop | no_trend",
-  "inputs": "log distance, equipment, weight, weight missing flag, weight capped flag, pickup and delivery coordinates, day of week, pickup city, delivery city (linear part)",
+  "quote_signal": true,
+  "market_index_deviation": null,
+  "early_year_marker": "jan_feb",
+  "quarter_end_marker": true,
+  "inputs": "log distance, equipment, weight, weight missing flag, weight capped flag, pickup and delivery coordinates, day of week, quote_signal, early-year marker (jan_feb), quarter-end marker (last 7 days)",
+  "stage_1_choice": "linear_gbm | drop | no_trend+quote_signal",
   "trained_on_rows": 48000,
   "rows_used_after_treatment": 47323,
   "suspect_rows_in_training": 677,
-  "choice_if_trend_required": "gbm | drop | trend+market_index+quote_signal"
+  "configurations_compared": 204,
+  "configurations_by_stage": {
+    "stage_1": 74,
+    "stage_2": 102,
+    "added_by_decision_tables": 28
+  }
 }
