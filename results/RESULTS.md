@@ -40,7 +40,7 @@ Sep-Oct and Jan-Sep to Oct set the blend weight, so their rows are in-sample for
 
 ## Headline numbers
 
-|  | configuration | May-Jun MAE | Jul-Aug MAE | Sep-Oct MAE | Average MAE | Average MAE (no suspect) | Average MAPE % (no suspect) | Unseen cities MAE | Unseen cities MAE (no suspect) |
+|  | configuration | May-Jun MAE | Jul-Aug MAE | Sep-Oct MAE (used to set the weight) | Average MAE | Average MAE (no suspect) | Average MAPE % (no suspect) | Unseen cities MAE | Unseen cities MAE (no suspect) |
 |---|---|---|---|---|---|---|---|---|---|
 | final | blend, weight 0.25 on the index member | 134.51 | 96.84 | 91.56 | 107.64 | 53.80 | 2.19 | 98.58 | 39.78 |
 | index member (the rule's result) | average of 6 configurations (ensemble.csv) | 105.26 | 90.33 | 113.91 | 103.16 | 49.27 | 2.08 | 124.01 | 65.56 |

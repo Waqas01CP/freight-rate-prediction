@@ -85,7 +85,8 @@ def write_results_markdown(path, *, runner, final_choice, single, rule_choice, w
                 "blend": lambda c: f"blend, weight {c.weight:g} on the index member"}.get(cand.model, lambda c: c.name)(cand)
         row = {"": label, "configuration": name}
         for s in config.FORWARD_TESTS:
-            row[f"{SHORT[s]} MAE"] = runner.get(s, cand).scores["MAE_all"]
+            label = f"{SHORT[s]} MAE" + (" (used to set the weight)" if s in config.WEIGHT_DECIDING_TESTS else "")
+            row[label] = runner.get(s, cand).scores["MAE_all"]
         row["Average MAE"] = runner.average(cand)
         row["Average MAE (no suspect)"] = runner.average(cand, part="clean")
         row["Average MAPE % (no suspect)"] = runner.average(cand, "MAPE_pct", "clean")
