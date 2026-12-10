@@ -49,9 +49,8 @@ def _decision_view(table: pd.DataFrame, option: str) -> pd.DataFrame:
     return table[list(cols)].rename(columns=cols)
 
 
-def write_results_markdown(path, *, runner, chosen, stage1_choice, compare, selection, decisions, month_table,
-                           chosen_record, december, coords, environment, cities, predictions, n_stage1, n_stage2,
-                           n_extra):
+def write_results_markdown(path, *, runner, final_choice, single, rule_choice, compare, selection, decisions,
+                           month_table, chosen_record, december, coords, environment, cities, predictions):
     res = config.RESULTS_DIR
 
     def read(name):
@@ -64,16 +63,26 @@ def write_results_markdown(path, *, runner, chosen, stage1_choice, compare, sele
     design = read("tests_design.csv").fillna("")
     mi_daily, quarter = read("data_quality_market_index_daily.csv"), read("data_quality_quarter_end.csv")
     decomposition = read("error_decomposition.csv")
+    earn, ensemble = read("earn_its_place.csv"), read("ensemble.csv")
+    mix_shares, mix_error, expected = read("lane_mix_shares_pct.csv"), read("error_by_lane_mix.csv"), \
+        read("expected_nov_dec_mae.csv")
+    shift_summary, shift_inputs = read("shift_check_summary.csv"), read("shift_check_inputs.csv")
+    similarity, loo = read("shift_check_by_test_period.csv"), read("selection_leave_one_test_out.csv")
+    alt_steps, alt_vs_final = read("earn_its_place_without_market_index.csv"), \
+        read("alternative_without_market_index_vs_final.csv")
+    qs_evidence, other_evidence = read("evidence_quote_signal.csv"), read("evidence_other_claims.csv")
 
     headline = []
     for label, cand in compare.items():
-        row = {"": label, "configuration": cand.name}
+        name = cand.name if cand.model != "ensemble" else f"average of {len(cand.members)} contenders (ensemble.csv)"
+        row = {"": label, "configuration": name}
         for s in config.FORWARD_TESTS:
             row[f"{SHORT[s]} MAE"] = runner.get(s, cand).scores["MAE_all"]
         row["Average MAE"] = runner.average(cand)
         row["Average MAE (no suspect)"] = runner.average(cand, part="clean")
         row["Average MAPE % (no suspect)"] = runner.average(cand, "MAPE_pct", "clean")
         row["Unseen cities MAE"] = runner.get("unseen_city", cand).scores["MAE_all"]
+        row["Unseen cities MAE (no suspect)"] = runner.get("unseen_city", cand).scores["MAE_clean"]
         headline.append(row)
 
     out = []
@@ -94,106 +103,182 @@ def write_results_markdown(path, *, runner, chosen, stage1_choice, compare, sele
       "prediction; the second figure only leaves the suspect prices out of the average.")
     w("- **Forward tests**: train on earlier months, test on the two months after. **Avg** = the plain average over "
       "the three forward tests, which is what the choice rule uses.")
+    w("- **Diff** columns: a configuration's average MAE minus another's, with the 95% interval of a paired "
+      "bootstrap that resamples whole days inside each test (2,000 rounds).")
     w("")
-    w("## Chosen configuration")
+    w("## Final configuration")
     w("")
-    f = chosen.features
-    w(f"- Model: **{chosen.model}**. Suspect prices: **{chosen.treatment}**. Optional inputs: "
-      f"time trend **{'yes' if f.trend else 'no'}**, market_index **{'yes' if f.market_index else 'no'}**, "
-      f"quote_signal **{'yes' if f.quote_signal else 'no'}**, market_index daily deviation "
-      f"**{f.market_deviation or 'no'}**, early-year marker **{f.early_year or 'no'}**, quarter-end marker "
-      f"**{'yes' if f.quarter_end else 'no'}**.")
-    w(f"- All inputs: {chosen_record['inputs']}.")
+    w(f"- **{final_choice.name}**")
+    w(f"- Inputs: {chosen_record['inputs']}.")
+    w(f"- Rule steps 1 to 3 chose {rule_choice.name}; after each input earned its place: {single.name}.")
     w(f"- Final training: {chosen_record['trained_on_rows']:,} labelled loads, {chosen_record['suspect_rows_in_training']} "
       f"with suspect prices, {chosen_record['rows_used_after_treatment']:,} used by the model.")
-    w(f"- {chosen_record['configurations_compared']} configurations compared: {n_stage1} in stage 1, {n_stage2} in "
-      f"stage 2, and {n_extra} more that the decision tables below ran (stage 3). Stage 1 choice: "
-      f"{stage1_choice.name}.")
+    st = chosen_record["configurations_by_stage"]
+    w(f"- {chosen_record['configurations_compared']} configurations in the pool: stage 1 {st['stage_1']}, stage 2 "
+      f"{st['stage_2']}, stage 4 {st['stage_4']}, stage 3 (run by the decision tables and by step 4) "
+      f"{st['stage_3_added_by_tables_and_elimination']}.")
+    w("- **The final score is optimistic.** It is the best of many configurations whose scores differ by less than "
+      "the tests' noise, so part of its lead is luck that will not repeat on new data (the winner's curse). The "
+      "expected Nov-Dec error below adjusts for the lane mix, not for this.")
     w("")
     w("## Headline numbers")
     w("")
     w(md_table(pd.DataFrame(headline)))
     w("")
-    w("\"Best with a time trend\" is what the same choice rule picks among the stage 1 configurations that carry a "
-      "time trend; it is shown as evidence for leaving the trend out.")
+    w("## Expected Nov-Dec error, re-weighted to its mix of lanes")
+    w("")
+    w("Each test row is put in one of four groups by how often its lane and equipment, and its cities, appear in "
+      "that test's training rows; Nov-Dec rows are grouped against all labelled rows. Shares of rows (%) "
+      "(lane_mix_shares_pct.csv):")
+    w("")
+    w(md_table(mix_shares))
+    w("")
+    w("MAE of the final configuration by group and test (error_by_lane_mix.csv):")
+    w("")
+    w(md_table(mix_error))
+    w("")
+    w("Expected Nov-Dec MAE = sum over groups of (Nov-Dec share x the group's MAE), where a group's MAE is the plain "
+      "mean over the forward tests that contain it; \"touches a city never seen\" occurs only in the unseen-city "
+      "test, so its MAE comes from there. \"forward_test_average\" is the same model's plain average over the "
+      "three forward tests, for comparison (expected_nov_dec_mae.csv):")
+    w("")
+    w(md_table(expected))
     w("")
     w("## Tests")
     w("")
     w(md_table(design))
     w("")
     w(f"Held-out cities in the unseen-city test (seed {config.SEED}): {', '.join(cities)}. Everything a model learns "
-      "(repair values, lane medians, suspect-price references, scalers, encodings, weights) is fitted on the "
-      "training part of each test only.")
+      "(repair values, lane medians, suspect-price references, history encodings, scalers, encodings, weights) is "
+      "fitted on the training part of each test only.")
     w("")
     w("## How the configuration was chosen")
     w("")
-    w("1. **Lowest average MAE** on all test rows over the three forward tests, with equal weight.")
-    w("2. **Close means simpler.** Two configurations are close when the 95% interval of the difference in their "
-      "average MAE contains zero. The interval comes from a paired bootstrap: 2,000 rounds, each resampling whole "
-      "days with replacement inside each forward test separately (loads on the same day share market conditions, "
-      "so their errors are not independent), recomputing each test's MAE difference and averaging the three. The "
-      "contenders are the leader and every configuration close to it. A contender that another contender beats "
-      "(interval entirely above zero) is out, because closeness is not transitive and a measurably better option "
-      "should never lose to a worse one. The simplest remaining contender wins: model first (baseline, linear, gbm, "
-      "linear_gbm), then fewer optional inputs, then treatment (keep, drop, robust), then lower average MAE.")
-    w("3. The unseen-city test is reported for every configuration and never used to choose.")
-    w("4. Every configuration that was run takes part. The decision tables below hold all but one choice at the "
-      "chosen configuration, which can run configurations neither stage had (stage 3); the choice is then repeated "
-      "until it adds none.")
+    w("1. **Pool**: every configuration run. Raw quote_signal is run as evidence and is not eligible: its daily "
+      "level rises with the price in the last month of every labelled quarter and is flat in Nov-Dec "
+      "(evidence_quote_signal.csv), so a gain measured through it may not carry over. Its within-day part is "
+      "eligible.")
+    w("2. **Lowest average MAE** on all test rows over the three forward tests, with equal weight, leads.")
+    w("3. **Close means simpler.** Two configurations are close when the 95% interval of the difference in their "
+      "average MAE contains zero. The contenders are the leader and every eligible configuration close to it; a "
+      "contender that another contender beats (interval entirely above zero) is out. The simplest remaining "
+      "contender wins: model first (baseline, linear, gbm, linear_gbm), then fewer optional inputs, then treatment "
+      "(keep, drop, robust), then lower average MAE.")
+    w("4. **Each input earns its place.** Each optional input of the winner is removed in turn, the others held. "
+      "If removing one does not measurably worsen the average (interval contains zero), the one whose removal costs "
+      "least is dropped, and the step repeats until every remaining input is measurably useful.")
+    w("5. **Averaging.** The average of the contenders' predictions counts as one more configuration, more complex "
+      "than any single one; it replaces the result of step 4 only if it measurably beats it.")
+    w("6. The unseen-city test is reported and never used to choose. Steps 1 to 4 repeat until no new configuration "
+      "is run.")
     w("")
-    w("Stage 1 ran 4 models x 3 treatments x every combination of time trend, market_index and quote_signal. "
-      "Stage 2 added the three newer inputs (market_index daily deviation, early-year marker, quarter-end marker) "
-      "in every combination to two starting points, the stage 1 choice and linear_gbm | drop | no_trend (the "
-      "choice of an earlier rule that used only the Jul-Aug and Sep-Oct tests), for the three learned models with "
-      "each starting point's treatment. Not run: the newer inputs with any other combination of time trend, "
-      "market_index and quote_signal, or with other treatments, except where a decision table below needed them.")
-    w("")
-    top = selection.head(15)[["stage", "model", "treatment", "features", "may_jun_MAE", "jul_aug_MAE", "sep_oct_MAE",
-                              "average_MAE", "diff_vs_leader", "ci_low", "ci_high", "close_to_leader",
+    top = selection.head(15)[["stage", "model", "treatment", "features", "eligible", "may_jun_MAE", "jul_aug_MAE",
+                              "sep_oct_MAE", "average_MAE", "diff_vs_leader", "ci_low", "ci_high", "close_to_leader",
                               "beaten_by_a_contender", "chosen"]]
     w(f"Top 15 of {len(selection)} by average MAE (all of them in selection.csv):")
     w("")
     w(md_table(top))
     w("")
+    w("### Step 4: each input earns its place (earn_its_place.csv)")
+    w("")
+    w(md_table(earn))
+    w("")
+    w("### Step 5: averaging the contenders (ensemble.csv)")
+    w("")
+    w(md_table(ensemble))
+    w("")
+    w("### How well choosing on two tests transfers to the third (selection_leave_one_test_out.csv)")
+    w("")
+    w("For each forward test held out, the eligible configuration with the lowest average MAE on the other two, its "
+      "MAE and rank on the held-out test, the best MAE there, and the median configuration on each side. A pick "
+      "that ranks far down on the held-out test means the tests disagree about what works, and the final score "
+      "is optimistic.")
+    w("")
+    w(md_table(loo))
+    w("")
+    w("## The same rule without market_index's level")
+    w("")
+    w("market_index's level is the input the shift check finds most different in Nov-Dec, and the forward test "
+      "whose market_index level is closest to Nov-Dec's (Sep-Oct) is the one where models using it do worst. For "
+      "that reason the same rule is also run with market_index's level excluded, as raw quote_signal is. This is "
+      "evidence for a decision, not the submission. Inputs earning their place "
+      "(earn_its_place_without_market_index.csv):")
+    w("")
+    w(md_table(alt_steps))
+    w("")
+    w("Its validation predictions against the submitted ones, in % (alternative_without_market_index_vs_final.csv):")
+    w("")
+    w(md_table(alt_vs_final, 3))
+    w("")
     titles = {
         "models": ("model", "Models"),
         "suspect_prices": ("suspect_price_treatment", "Suspect prices: drop from training, robust loss, or keep"),
-        "market_inputs_and_trend": ("inputs", "Time trend, market_index and quote_signal"),
-        "newer_inputs": ("inputs", "Newer inputs: market_index daily deviation, early-year marker, quarter-end marker"),
+        "market_inputs_and_trend": ("inputs", "Time trend, market_index and raw quote_signal"),
+        "quote_signal_forms": ("quote_signal", "quote_signal: none, raw (evidence only) or within-day"),
+        "newer_inputs": ("inputs", "market_index daily deviation, early-year marker, quarter-end marker"),
+        "history_and_recency": ("option", "Lane and city history, recency weighting"),
     }
     for key, (option, title) in titles.items():
+        if key not in decisions:
+            continue
         t = decisions[key]
         winners = {m: t.loc[t[f"lowest_average_{m}"], option].tolist() for m in METRIC_COLS}
         agree = len({tuple(v) for v in winners.values()}) == 1
         w(f"## {title}")
         w("")
-        w("Other choices held at the chosen configuration. \"Avg MAE minus chosen\" has its 95% day-block bootstrap "
-          f"interval. Full metrics for every test: decision_{key}.csv.")
+        w(f"Other choices held at the single configuration ({single.name}). Full metrics for every test: "
+          f"decision_{key}.csv.")
         w("")
         w(md_table(_decision_view(t, option)))
         w("")
         w(f"Lowest average on all rows: MAE {winners['MAE']}, MAPE {winners['MAPE_pct']}, RMSE {winners['RMSE']}. "
           f"The three metrics {'agree' if agree else 'disagree, so MAE decides'}.")
         w("")
-    w("## market_index: level against daily movement")
+    w("## How different the Nov-Dec inputs are")
     w("")
-    w("Daily mean of each load's rate per mile over its lane's usual rate (suspect prices out), against the daily "
-      "mean market_index and its deviation from a 7-day mean (data_quality_market_index_daily.csv):")
+    w("A classifier (gradient boosting, 5 folds of whole dates) learns to tell labelled rows from Nov-Dec rows "
+      "from the inputs alone. AUC 0.5 means it cannot. \"auc_drop\" is how much its AUC falls when one input is "
+      "shuffled (permutation importance); \"one_input_auc\" is the AUC of that input alone "
+      "(shift_check_*.csv). It reports; it does not choose.")
+    w("")
+    w(md_table(shift_summary, 4))
+    w("")
+    w(md_table(shift_inputs, 4))
+    w("")
+    w("The same classifier for each forward test's period against Nov-Dec: the closer the AUC to 0.5, the more "
+      "that test period's inputs look like Nov-Dec's (shift_check_by_test_period.csv):")
+    w("")
+    w(md_table(similarity, 4))
+    w("")
+    w("## Evidence behind the choices")
+    w("")
+    w("Does quote_signal's within-day part recover raw quote_signal's gain where raw quote_signal helped (no "
+      "market_index, Jan-Feb and quarter-end markers)? \"gain_over_none\" is the configuration without "
+      "quote_signal minus this one, average MAE (evidence_quote_signal_test.csv):")
+    w("")
+    w(md_table(read("evidence_quote_signal_test.csv")))
+    w("")
+    w("quote_signal (evidence_quote_signal.csv):")
+    w("")
+    w(md_table(qs_evidence, 4))
+    w("")
+    w("Other checks (evidence_other_claims.csv; weight after the sign flip and fill):")
+    w("")
+    w(md_table(other_evidence, 4))
+    w("")
+    w("### market_index: level against daily movement (data_quality_market_index_daily.csv)")
     w("")
     w(md_table(mi_daily, 4))
     w("")
-    w("## Quarter ends")
-    w("")
-    w("Daily price level with the weekday cycle divided out (data_quality_quarter_end.csv):")
+    w("### Quarter ends, weekday cycle divided out (data_quality_quarter_end.csv)")
     w("")
     w(md_table(quarter, 4))
     w("")
     w("## Where the error comes from")
     w("")
-    w("The log error of rows without suspect prices split into a day-level part (the "
-      "mean error of each date: the whole day priced too high or too low) and the within-day part. \"MAE with a "
-      "perfect daily level\" removes the day-level part from every prediction. Shown for the chosen configuration, "
-      "the previous choice (linear_gbm | drop | no_trend) and the baseline (error_decomposition.csv):")
+    w("The log error of rows without suspect prices split into a day-level part (the mean error of each date: the "
+      "whole day priced too high or too low) and the within-day part. \"MAE with a perfect daily level\" removes the "
+      "day-level part from every prediction (error_decomposition.csv):")
     w("")
     w(md_table(decomposition, 4))
     w("")
@@ -219,7 +304,7 @@ def write_results_markdown(path, *, runner, chosen, stage1_choice, compare, sele
     w("")
     w(md_table(dist_ev, 3))
     w("")
-    w("The rule used against the simpler straight-line rule, chosen configuration:")
+    w("The rule used against the simpler straight-line rule, single configuration:")
     w("")
     w(md_table(dist_rule[["distance_rule", "split", "MAE_all", "MAE_clean", "MAPE_pct_clean", "RMSE_clean"]]))
     w("")
@@ -230,20 +315,23 @@ def write_results_markdown(path, *, runner, chosen, stage1_choice, compare, sele
     w("## December chart")
     w("")
     w("The chart rows have no coordinates, market_index or quote_signal. Coordinates come from the labelled data; "
-      "each date's market_index and quote_signal is the mean over that date's validation loads (inputs only). The "
-      "model uses them only if its inputs include them.")
+      "each date's market_index and quote_signal is the mean over that date's validation loads (inputs only), so "
+      "the within-day part of quote_signal is 0 on every chart row. The model uses them only if its inputs include "
+      "them.")
     w("")
     w(md_table(coords, 5))
     w("")
     keep = [c for c in ("date", "predicted_rate", "market_index_filled", "market_index_from_loads",
                         "quote_signal_filled", "quote_signal_from_loads", "market_dev_trailing", "market_dev_centred",
-                        "quarter_end_marker", "predicted_rate_without_quarter_end_marker") if c in december]
+                        "quarter_end_marker", "predicted_rate_without_quarter_end_marker",
+                        "predicted_rate_without_market_index_level") if c in december]
     view = december[keep].copy()
-    for c in ("predicted_rate", "predicted_rate_without_quarter_end_marker"):
+    money = ("predicted_rate", "predicted_rate_without_quarter_end_marker", "predicted_rate_without_market_index_level")
+    for c in money:
         if c in view:
             view[c] = view[c].map(lambda v: f"{v:,.2f}")
     for c in keep[2:]:
-        if c == "predicted_rate_without_quarter_end_marker":
+        if c in money:
             continue
         if c.endswith("_loads") or c == "quarter_end_marker":
             view[c] = view[c].map(lambda v: f"{int(v)}")

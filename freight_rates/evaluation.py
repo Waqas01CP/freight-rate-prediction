@@ -78,8 +78,18 @@ def run_test(candidate: Candidate, labelled: pd.DataFrame, split: str, reference
              distance_rule: str = "lane") -> TestResult:
     train, test = make_split(labelled, split)
     pipe = RatePipeline(candidate, distance_rule).fit(train)
-    predicted = pipe.predict(test.drop(columns=[config.TARGET]))
+    # Date-level inputs (daily means) use every load of the test period, as they would
+    # for Nov-Dec: inputs only, never prices. This matters only for the unseen-city
+    # test, whose rows are a subset of each date's loads.
+    period = labelled.loc[in_period(labelled, config.SPLITS[split]["test"])].drop(columns=[config.TARGET])
+    predicted = pipe.predict(test.drop(columns=[config.TARGET]), context=period)
+    return score_predictions(candidate, split, test, predicted, reference_cleaner, reference_rule,
+                             pipe.n_fit_rows_, pipe.n_model_rows_)
 
+
+def score_predictions(candidate, split, test, predicted, reference_cleaner, reference_rule,
+                      n_train=0, n_train_used=0) -> TestResult:
+    """Attach predictions to the test rows and compute every metric (also used for ensembles)."""
     test = test.copy()
     test["predicted"] = predicted
     test["suspect"] = suspect_mask(reference_cleaner.transform(test), reference_rule)
@@ -90,9 +100,27 @@ def run_test(candidate: Candidate, labelled: pd.DataFrame, split: str, reference
     for label, mask in (("all", np.ones(len(test), bool)), ("clean", clean)):
         for k, v in metrics(test.loc[mask, config.TARGET], test.loc[mask, "predicted"]).items():
             scores[f"{k}_{label}"] = v
-    scores["n_train"] = pipe.n_fit_rows_
-    scores["n_train_used"] = pipe.n_model_rows_
-    return TestResult(candidate, split, test, scores, pipe.n_fit_rows_, pipe.n_model_rows_)
+    scores["n_train"] = n_train
+    scores["n_train_used"] = n_train_used
+    return TestResult(candidate, split, test, scores, n_train, n_train_used)
+
+
+# ---------------------------------------------------------------------------
+# Seen and unseen lanes
+# ---------------------------------------------------------------------------
+LANE_MIX = ["lane and equipment seen 5+ times", "lane and equipment seen 1-4 times",
+            "lane and equipment never seen, both cities seen", "touches a city never seen"]
+
+
+def lane_mix(history: pd.DataFrame, frame: pd.DataFrame) -> pd.Series:
+    """Category of each row of ``frame`` by how often its lane and equipment, and its
+    cities, appear in ``history`` (the training rows of a test, or all labelled rows)."""
+    cities = set(history["pickup"]) | set(history["delivery"])
+    counts = history.groupby(["pickup", "delivery", "equipment"]).size()
+    n = counts.reindex(pd.MultiIndex.from_frame(frame[["pickup", "delivery", "equipment"]])).fillna(0).to_numpy()
+    new_city = ~(frame["pickup"].isin(cities) & frame["delivery"].isin(cities)).to_numpy()
+    cat = np.where(new_city, LANE_MIX[3], np.where(n >= 5, LANE_MIX[0], np.where(n >= 1, LANE_MIX[1], LANE_MIX[2])))
+    return pd.Series(cat, index=frame.index)
 
 
 # ---------------------------------------------------------------------------

@@ -27,6 +27,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from . import config
 from .cleaning import InputCleaner, SuspectPriceRule
+from .encodings import HistoryEncoder, recency_weights
 from .features import FeatureSet, base_columns, optional_columns
 
 TREATMENTS = ["drop", "robust", "keep"]
@@ -87,6 +88,8 @@ class LogLinearModel:
     delivery city. A city never seen in training gets no indicator, so its location
     effect comes from the coordinates alone. Ridge (squared loss) by default; Huber
     loss when robust, which caps the influence of rows with very large residuals.
+    The ``history`` input is for tree models only and is ignored here; ``recency``
+    weights the training rows.
     """
 
     def __init__(self, features: FeatureSet, robust: bool = False):
@@ -113,7 +116,10 @@ class LogLinearModel:
             if self.robust
             else Ridge(alpha=1.0)
         )
-        self.pipe_ = make_pipeline(encode, regressor).fit(X, y_log)
+        self.pipe_ = make_pipeline(encode, regressor)
+        weights = recency_weights(frame["date"], self.features.recency)
+        fit_params = {} if weights is None else {f"{self.pipe_.steps[-1][0]}__sample_weight": weights}
+        self.pipe_.fit(X, y_log, **fit_params)
         return self
 
     def predict(self, frame: pd.DataFrame) -> np.ndarray:
@@ -131,22 +137,44 @@ def _boosting(robust: bool) -> HistGradientBoostingRegressor:
     )
 
 
+class _TreeInputs:
+    """Design for the tree stage: base columns, optional inputs, and the lane and city
+    history (out-of-fold for training rows, see encodings.py)."""
+
+    def __init__(self, features: FeatureSet, relative: bool = True):
+        self.features = features
+        self.relative = relative
+
+    def fit_transform(self, frame, target) -> pd.DataFrame:
+        X = pd.concat([base_columns(frame), optional_columns(frame, self.features)], axis=1)
+        if self.features.history:
+            self.encoder_ = HistoryEncoder(self.relative).fit(frame, target)
+            X = pd.concat([X, self.encoder_.out_of_fold(frame, target)], axis=1)
+        return X
+
+    def transform(self, frame) -> pd.DataFrame:
+        X = pd.concat([base_columns(frame), optional_columns(frame, self.features)], axis=1)
+        if self.features.history:
+            X = pd.concat([X, self.encoder_.transform(frame)], axis=1)
+        return X
+
+
 class BoostedModel:
-    """Gradient boosting on log price; the trend is just another input to the trees."""
+    """Gradient boosting on log price; date inputs are ordinary inputs to the trees."""
 
     def __init__(self, features: FeatureSet, robust: bool = False):
         self.features = features
         self.robust = robust
 
-    def _design(self, frame):
-        return pd.concat([base_columns(frame), optional_columns(frame, self.features)], axis=1)
-
     def fit(self, frame, y_log):
-        self.model_ = _boosting(self.robust).fit(self._design(frame), y_log)
+        self.inputs_ = _TreeInputs(self.features)
+        X = self.inputs_.fit_transform(frame, y_log)
+        self.model_ = _boosting(self.robust).fit(X, y_log, sample_weight=recency_weights(frame["date"],
+                                                                                          self.features.recency))
         return self
 
     def predict(self, frame):
-        return self.model_.predict(self._design(frame))
+        return self.model_.predict(self.inputs_.transform(frame))
 
 
 class LinearPlusBoosted:
@@ -163,17 +191,17 @@ class LinearPlusBoosted:
         self.linear = LogLinearModel(features, robust)
         self.no_dates = features.without_dates()
 
-    def _design(self, frame):
-        return pd.concat([base_columns(frame), optional_columns(frame, self.no_dates)], axis=1)
-
     def fit(self, frame, y_log):
         self.linear.fit(frame, y_log)
         residual = y_log - self.linear.predict(frame)
-        self.booster_ = _boosting(self.robust).fit(self._design(frame), residual)
+        self.inputs_ = _TreeInputs(self.no_dates, relative=False)
+        X = self.inputs_.fit_transform(frame, residual)
+        self.booster_ = _boosting(self.robust).fit(X, residual, sample_weight=recency_weights(
+            frame["date"], self.features.recency))
         return self
 
     def predict(self, frame):
-        return self.linear.predict(frame) + self.booster_.predict(self._design(frame))
+        return self.linear.predict(frame) + self.booster_.predict(self.inputs_.transform(frame))
 
 
 MODELS = {

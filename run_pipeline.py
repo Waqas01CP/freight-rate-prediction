@@ -3,17 +3,19 @@
     python run_pipeline.py
 
 Steps:
- 1. Measure the data problems (results/data_quality_*.csv).
- 2. Run every configuration on the four tests, in two stages (results/all_test_results.csv).
- 3. Choose the configuration (results/selection.csv) and lay out each decision
-    (results/decision_*.csv).
- 4. Train the chosen configuration on all labelled loads and predict validation.csv and
+ 1. Measure the data problems and the claims the choices rest on (results/data_quality_*.csv,
+    results/evidence_*.csv), and how different the Nov-Dec inputs are (results/shift_*.csv).
+ 2. Run the configurations on the four tests, in stages (results/all_test_results.csv).
+ 3. Choose: lowest average MAE, close means simpler, each input earns its place, then
+    averaging (results/selection.csv, results/earn_its_place.csv, results/ensemble.csv),
+    and lay out each decision (results/decision_*.csv).
+ 4. Train the final configuration on all labelled loads and predict validation.csv and
     the December chart rows (validation_predictions.csv, data/december_chart_inputs.csv).
- 5. Check the predictions against recent actual prices, split the error into its
-    day-level and within-day parts, and draw the figures.
+ 5. Expected Nov-Dec error re-weighted to its mix of seen and unseen lanes, checks
+    against recent prices, the error split and the figures.
  6. Write results/RESULTS.md, a readable summary of all of the above.
 
-Runtime is 30 to 50 minutes on a laptop (results/run_log.txt), almost all of it in step 2.
+Runtime is about 30 to 50 minutes on a laptop (results/run_log.txt), most of it in step 2.
 """
 
 from __future__ import annotations
@@ -22,24 +24,32 @@ import json
 import platform
 import sys
 import time
+from dataclasses import replace
 from importlib.metadata import version
 
+import numpy as np
 import pandas as pd
 
 from freight_rates import config, data_quality, figures
 from freight_rates.cleaning import InputCleaner, SuspectPriceRule
 from freight_rates.data import in_period, load_december_inputs, load_labelled, load_validation
-from freight_rates.evaluation import error_decomposition, held_out_cities, make_split, run_test
-from freight_rates.experiments import (ALL_TESTS, BASE_FEATURE_SETS, BASELINE_FEATURES, ExperimentRunner,
-                                       PREVIOUS_CHOICE, candidate_grid, choose, decision_table, metrics_agree,
-                                       new_input_grid, new_input_options)
-from freight_rates.features import quarter_end
+from freight_rates.evaluation import (LANE_MIX, error_decomposition, held_out_cities, lane_mix, make_split,
+                                      run_test)
+from freight_rates.experiments import (ALL_TESTS, BASE_FEATURE_SETS, BASELINE_FEATURES, PREVIOUS_CHOICE, Ensemble,
+                                       ExperimentRunner, broader_grid, candidate_grid, choose, date_market_grid,
+                                       decision_table, earn_its_place, eligible, leave_one_test_out, metrics_agree,
+                                       new_input_options)
+from freight_rates.features import FeatureSet, quarter_end
 from freight_rates.final import (december_market_fill, december_model_inputs, fit_final, predict_december,
                                  predict_validation, predict_without_quarter_end)
 from freight_rates.models import Candidate
 from freight_rates.report import write_results_markdown
+from freight_rates.shift import shift_check, similarity_by_test
 
 RESULTS = config.RESULTS_DIR
+# The configuration chosen in the previous round (raw quote_signal, before this rule).
+BRIEF2_CHOICE = Candidate("gbm", "drop", FeatureSet(False, True, trend=False, early_year="jan_feb", quarter_end=True))
+MAX_CHOICE_ROUNDS = 6
 
 
 class Log:
@@ -68,6 +78,8 @@ def main():
     started = time.time()
     RESULTS.mkdir(exist_ok=True)
     config.FIGURES_DIR.mkdir(exist_ok=True)
+    # written only when the final model uses the quarter-end marker
+    (RESULTS / "check_quarter_end_marker_in_december.csv").unlink(missing_ok=True)
     log = Log()
     log("Command: python run_pipeline.py")
     environment = {
@@ -81,7 +93,7 @@ def main():
     labelled, validation, december = load_labelled(), load_validation(), load_december_inputs()
     log(f"Loaded {len(labelled):,} labelled, {len(validation):,} validation, {len(december)} December rows")
 
-    # ------------------------------------------------------------------ 1. data quality
+    # ------------------------------------------------------------------ 1. data and evidence
     # Fitted on all labelled rows: these describe the data and define, once, which
     # test rows count as suspect when reporting metrics without them. They never
     # change what a model is trained on.
@@ -99,10 +111,19 @@ def main():
     save(monthly, "data_quality_market_inputs_by_month.csv")
     save(data_quality.market_index_daily_evidence(labelled_clean, ref_rule), "data_quality_market_index_daily.csv")
     save(data_quality.quarter_end_evidence(labelled_clean, ref_rule), "data_quality_quarter_end.csv")
+    save(data_quality.quote_signal_evidence(labelled_clean, validation_clean, ref_rule), "evidence_quote_signal.csv")
+    save(data_quality.other_claims_evidence(labelled_clean, validation_clean, ref_rule), "evidence_other_claims.csv")
+    shift_summary, shift_importance = shift_check(labelled_clean, validation_clean)
+    save(shift_summary, "shift_check_summary.csv")
+    save(shift_importance, "shift_check_inputs.csv")
+    save(similarity_by_test(labelled_clean, validation_clean,
+                            {f"{s} test period": config.SPLITS[s]["test"] for s in config.FORWARD_TESTS}),
+         "shift_check_by_test_period.csv")
+    log(f"Shift check: out-of-fold AUC {shift_summary['out_of_fold_auc'].iloc[0]:.3f}")
     log(f"Suspect prices in labelled data: {int(ref_rule.flag(labelled_clean).sum())}")
 
     cities = held_out_cities(labelled)
-    split_rows = []
+    split_rows, mix_shares = [], []
     for split in ALL_TESTS:
         train, test = make_split(labelled, split)
         split_rows.append({"test": split, "description": config.TEST_LABELS[split],
@@ -111,62 +132,116 @@ def main():
                            "train_rows": len(train), "test_rows": len(test),
                            "used_to_choose": split in config.FORWARD_TESTS,
                            "held_out_cities": ", ".join(cities) if split == "unseen_city" else ""})
+        shares = lane_mix(train, test).value_counts(normalize=True)
+        mix_shares.append({"rows": split, **{k: 100 * shares.get(k, 0.0) for k in LANE_MIX}})
+    shares = lane_mix(labelled, validation).value_counts(normalize=True)
+    mix_shares.append({"rows": "Nov-Dec against all labelled", **{k: 100 * shares.get(k, 0.0) for k in LANE_MIX}})
     save(pd.DataFrame(split_rows), "tests_design.csv")
+    save(pd.DataFrame(mix_shares), "lane_mix_shares_pct.csv")
     log(f"Unseen-city test holds out (seed {config.SEED}): {', '.join(cities)}")
 
-    # ------------------------------------------------------------------ 2. all tests
+    # ------------------------------------------------------------------ 2. tests
     runner = ExperimentRunner(labelled, ref_cleaner, ref_rule, log)
     stage1 = candidate_grid()
     for split in ALL_TESTS:
         log(f"Stage 1: {len(stage1)} configurations on the {split} test")
         runner.run(stage1, split)
-    stage1_choice, _ = choose(runner, stage1)
+    stage1_choice, _, _ = choose(runner, stage1)
     log(f"Stage 1 choice: {stage1_choice.name}")
 
-    stage2 = new_input_grid([stage1_choice, PREVIOUS_CHOICE])
+    stage2 = [c for c in date_market_grid(stage1_choice.treatment) if c not in stage1]
     for split in ALL_TESTS:
-        log(f"Stage 2: {len(stage2)} configurations with the newer inputs on the {split} test")
+        log(f"Stage 2: {len(stage2)} configurations on the {split} test")
         runner.run(stage2, split)
+    first_choice, _, _ = choose(runner, stage1 + stage2)
+    log(f"Choice after stage 2: {first_choice.name}")
 
-    # ------------------------------------------------------------------ 3. decisions
-    # The decision tables below may run a few configurations that are in neither
-    # stage (other choices held at the chosen one). Every configuration that has
-    # been run takes part in the choice, so the choice is repeated until it no longer
-    # adds any.
-    pool = stage1 + stage2
-    while True:
-        chosen, selection = choose(runner, pool)
-        decisions = _decision_tables(runner, chosen, stage1_choice)
-        extra = [c for (split, c) in runner.results if split == config.FORWARD_TESTS[0] and c not in pool]
+    stage4 = [c for c in broader_grid(first_choice) if c not in stage1 + stage2]
+    for split in ALL_TESTS:
+        log(f"Stage 4: {len(stage4)} configurations (history, recency) on the {split} test")
+        runner.run(stage4, split)
+
+    # ------------------------------------------------------------------ 3. choice
+    # Steps 1 to 4 of the rule are repeated until no configuration is run that is not
+    # already in the pool (the decision tables and step 4 may run new ones).
+    # The same rule with market_index's level also excluded is computed alongside, as
+    # evidence for a decision the tests cannot settle (README section 4); its runs join
+    # the pool like any other.
+    pool = stage1 + stage2 + stage4
+    for round_ in range(1, MAX_CHOICE_ROUNDS + 1):
+        rule_choice, selection, contenders = choose(runner, pool)
+        single, earn_steps = earn_its_place(runner, rule_choice)
+        decisions = _decision_tables(runner, single)
+        alt_rule, _, alt_contenders = choose(runner, pool, _no_market_level)
+        alt_single, alt_steps = earn_its_place(runner, alt_rule)
+        extra = [c for (split, c) in runner.results
+                 if split == config.FORWARD_TESTS[0] and c not in pool and not isinstance(c, Ensemble)]
+        log(f"Choice round {round_}: rule {rule_choice.name}; after inputs earn their place {single.name}; "
+            f"{len(extra)} new configurations")
         if not extra:
             break
-        log(f"Adding {len(extra)} configurations run by the decision tables to the choice")
         pool += extra
-    selection.insert(0, "stage", [1 if c in stage1 else 2 if c in stage2 else 3
-                                  for c in _candidates(selection, pool)])
-    save(selection, "selection.csv")
-    log(f"Chosen configuration: {chosen.name}")
+    else:
+        log(f"The choice did not settle within {MAX_CHOICE_ROUNDS} rounds; the last round is reported")
 
-    # Context for the "time trend" evidence: the best configuration that carries one.
-    trend_best, _ = choose(runner, [c for c in stage1 if c.features.trend])
-    baseline = Candidate("baseline", "drop" if chosen.treatment == "robust" else chosen.treatment, BASELINE_FEATURES)
+    stage_of = {c: 1 if c in stage1 else 2 if c in stage2 else 4 if c in stage4 else 3 for c in pool}
+    selection.insert(0, "stage", [stage_of[c] for c in _candidates(selection, pool)])
+    save(selection, "selection.csv")
+
+    # Step 5: the average of the contenders' predictions, against the single configuration.
+    ensemble_rows = []
+    final_choice = _with_ensemble(runner, single, contenders, ensemble_rows, "rule")
+    alt_final = _with_ensemble(runner, alt_single, alt_contenders, ensemble_rows, "market_index level also excluded")
+    save(pd.DataFrame(ensemble_rows), "ensemble.csv")
+    save(earn_steps, "earn_its_place.csv")
+    save(alt_steps, "earn_its_place_without_market_index.csv")
+    log(f"Final configuration: {final_choice.name}")
+    log(f"Same rule without market_index's level: {alt_final.name}")
+    save(leave_one_test_out(runner, pool), "selection_leave_one_test_out.csv")
+
+    # Task 1's test of the reasoning for excluding raw quote_signal: where raw quote_signal
+    # helped (Brief 2's configuration, no market_index), does its within-day part alone
+    # recover the gain? Configurations from stage 2, nothing new is run.
+    qs_rows = []
+    for model in ("gbm", "linear_gbm"):
+        base = FeatureSet(False, False, trend=False, early_year="jan_feb", quarter_end=True)
+        forms = {"none": base, "raw": replace(base, quote_signal=True), "within-day": replace(base, quote_within_day=True)}
+        none = Candidate(model, "drop", forms["none"])
+        for label, fs in forms.items():
+            cand = Candidate(model, "drop", fs)
+            b = runner.bootstrap(none, cand) if label != "none" else {"mae_diff": 0.0, "ci_low": 0.0, "ci_high": 0.0}
+            qs_rows.append({"model": model, "quote_signal": label, "configuration": cand.name,
+                            **{f"{t}_MAE": runner.get(t, cand).scores["MAE_all"] for t in ALL_TESTS},
+                            "average_MAE": runner.average(cand),
+                            "gain_over_none": b["mae_diff"], "ci_low": b["ci_low"], "ci_high": b["ci_high"]})
+    save(pd.DataFrame(qs_rows), "evidence_quote_signal_test.csv")
+
     for name, table in decisions.items():
         save(table, f"decision_{name}.csv")
         log(f"decision_{name}: average MAE, MAPE and RMSE agree: {metrics_agree(table)}")
     save(runner.all_scores(), "all_test_results.csv")
 
-    # Distance rule: the rule used against the simpler straight-line rule.
+    trend_best, _, _ = choose(runner, [c for c in stage1 if c.features.trend])
+    baseline = Candidate("baseline", "drop", BASELINE_FEATURES)
+    compare = {"final": final_choice, "baseline": baseline, "best with a time trend": trend_best,
+               "Brief 2 choice (raw quote_signal)": BRIEF2_CHOICE, "Brief 1 choice": PREVIOUS_CHOICE}
+    if final_choice != single:
+        compare["single configuration (step 4)"] = single
+    compare["without market_index level (same rule)"] = alt_final
+
+    # Distance rule: the rule used against the simpler straight-line rule (single configuration).
     dist_rows = []
     for rule in ("lane", "straight_ratio"):
         for split in config.FORWARD_TESTS:
-            res = run_test(chosen, labelled, split, ref_cleaner, ref_rule, distance_rule=rule)
+            res = run_test(single, labelled, split, ref_cleaner, ref_rule, distance_rule=rule)
             dist_rows.append({"distance_rule": rule, **res.scores})
     save(pd.DataFrame(dist_rows), "decision_distance_rule.csv")
 
-    # Error by test month and where the error comes from.
-    compare = {"chosen": chosen, "baseline": baseline, "best with a time trend": trend_best}
-    month_rows, decomposition_rows = [], []
+    # Error by month, where the error comes from, and by seen and unseen lanes.
+    month_rows, decomposition_rows, mix_rows = [], [], []
+    figure_compare = {k: compare[k] for k in ("final", "baseline", "best with a time trend")}
     for split in ALL_TESTS:
+        train, _ = make_split(labelled, split)
         for label, cand in compare.items():
             t = runner.get(split, cand).test
             for month, f in t.groupby(t["date"].dt.strftime("%Y-%m")):
@@ -177,16 +252,27 @@ def main():
                     "MAE_clean": (c["predicted"] - c[config.TARGET]).abs().mean(),
                     "mean_signed_error_pct_clean": 100 * ((c["predicted"] - c[config.TARGET]) / c[config.TARGET]).mean(),
                 })
-        for label, cand in (("chosen", chosen), ("previous choice", PREVIOUS_CHOICE), ("baseline", baseline)):
             decomposition_rows.append({"test": split, "model": label, "configuration": cand.name,
-                                       **error_decomposition(runner.get(split, cand).test)})
+                                       **error_decomposition(t)})
+        t = runner.get(split, final_choice).test
+        cat = lane_mix(train, t)
+        for k in LANE_MIX:
+            f = t[cat == k]
+            if len(f):
+                c = f[~f["suspect"]]
+                mix_rows.append({"test": split, "lane_mix": k, "rows": len(f),
+                                 "MAE_all": (f["predicted"] - f[config.TARGET]).abs().mean(),
+                                 "MAE_clean": (c["predicted"] - c[config.TARGET]).abs().mean()})
     month_table = pd.DataFrame(month_rows)
     save(month_table, "error_by_test_month.csv")
     save(pd.DataFrame(decomposition_rows), "error_decomposition.csv")
+    mix_table = pd.DataFrame(mix_rows)
+    save(mix_table, "error_by_lane_mix.csv")
+    save(_expected_nov_dec(mix_table, mix_shares[-1]), "expected_nov_dec_mae.csv")
 
     # ------------------------------------------------------------------ 4. final model
-    log("Training the chosen configuration on all labelled loads (Jan to Oct 2025)")
-    final = fit_final(chosen, labelled)
+    log("Training the final configuration on all labelled loads (Jan to Oct 2025)")
+    final = fit_final(final_choice, labelled)
     predictions = predict_validation(final, validation)
     predictions.to_csv(config.PREDICTIONS_CSV, index=False, lineterminator="\n")
     fill = december_market_fill(december, validation)
@@ -200,10 +286,10 @@ def main():
     december_record["market_index_from_loads"] = fill["market_index_loads"].to_numpy()
     december_record["quote_signal_filled"] = fill["quote_signal"].to_numpy()
     december_record["quote_signal_from_loads"] = fill["quote_signal_loads"].to_numpy()
-    if chosen.features.market_deviation:
-        col = f"market_dev_{chosen.features.market_deviation}"
-        december_record[col] = december_inputs[col].to_numpy()
-    if chosen.features.quarter_end:
+    members = list(getattr(final_choice, "members", [final_choice]))
+    for kind in sorted({m.features.market_deviation for m in members} - {""}):
+        december_record[f"market_dev_{kind}"] = december_inputs[f"market_dev_{kind}"].to_numpy()
+    if any(m.features.quarter_end for m in members):
         december_record["quarter_end_marker"] = quarter_end(december_inputs["date"]).to_numpy()
         # What the marker does: the same fitted model with the marker set to 0.
         december_record["predicted_rate_without_quarter_end_marker"] = predict_without_quarter_end(
@@ -217,10 +303,25 @@ def main():
                             "mean_change_pct": change.mean(), "median_change_pct": pd.Series(change).median(),
                             "min_change_pct": change.min(), "max_change_pct": change.max()}]),
              "check_quarter_end_marker_in_december.csv")
-    december_record["inputs_used_by_model"] = _inputs_used(chosen)
+    december_record["inputs_used_by_model"] = _inputs_used(final_choice)
     save(december_record, "december_predictions_and_fills.csv")
     save(coords, "december_coordinates_used.csv", round_to=5)
     log(f"Wrote {config.PREDICTIONS_CSV.name} ({len(predictions):,} rows) and {config.DECEMBER_CSV.name}")
+
+    # The alternative without market_index's level: its December values and how far its
+    # validation predictions are from the submitted ones (numbers only, no files to submit).
+    alt_pipe = fit_final(alt_final, labelled)
+    alt_pred = alt_pipe.predict(validation)
+    alt_dec = alt_pipe.predict(chart_inputs, context=validation)
+    change = 100 * (alt_pred / predictions["predicted_rate"].to_numpy() - 1)
+    save(pd.DataFrame([{"configuration": alt_final.name,
+                        "median_signed_difference_pct": np.median(change), "mean_signed_difference_pct": change.mean(),
+                        "median_absolute_difference_pct": np.median(np.abs(change)),
+                        "p95_absolute_difference_pct": np.percentile(np.abs(change), 95),
+                        "max_absolute_difference_pct": np.abs(change).max()}]),
+         "alternative_without_market_index_vs_final.csv")
+    december_record["predicted_rate_without_market_index_level"] = np.round(alt_dec, 2)
+    save(december_record, "december_predictions_and_fills.csv")
 
     # ------------------------------------------------------------------ 5. checks and figures
     sep_oct = labelled_clean[in_period(labelled_clean, ("2025-09-01", "2025-10-31"))]
@@ -228,13 +329,14 @@ def main():
     nov_dec = validation_clean.assign(predicted_rate=predictions["predicted_rate"].to_numpy())
     save(_rpm_check(sep_oct, nov_dec, ref_rule), "check_rate_per_mile_by_equipment.csv")
 
-    latest = runner.get(config.LATEST_TEST, chosen).test
-    figures.predicted_vs_actual(latest, f"{config.TEST_LABELS[config.LATEST_TEST]} test: {chosen.name}")
+    latest = runner.get(config.LATEST_TEST, final_choice).test
+    figures.predicted_vs_actual(latest, f"{config.TEST_LABELS[config.LATEST_TEST]} test: final configuration")
     figures.error_by_week({
-        config.TEST_LABELS[split]: {label: runner.get(split, cand).test for label, cand in compare.items()}
+        config.TEST_LABELS[split]: {label: runner.get(split, cand).test for label, cand in figure_compare.items()}
         for split in config.FORWARD_TESTS
     })
-    figures.error_by_month(month_table[month_table["test"].isin(config.FORWARD_TESTS)])
+    figures.error_by_month(month_table[month_table["test"].isin(config.FORWARD_TESTS)
+                                       & month_table["model"].isin(figure_compare)])
     figures.suspect_prices(ref_rule.ratio(labelled_clean))
     figures.distance_check(labelled_clean)
     figures.weight_problems(labelled)
@@ -245,48 +347,84 @@ def main():
 
     # ------------------------------------------------------------------ 6. summary
     chosen_record = {
-        "name": chosen.name, "model": chosen.model, "suspect_price_treatment": chosen.treatment,
-        "time_trend": chosen.features.trend, "market_index": chosen.features.market_index,
-        "quote_signal": chosen.features.quote_signal, "market_index_deviation": chosen.features.market_deviation or None,
-        "early_year_marker": chosen.features.early_year or None, "quarter_end_marker": chosen.features.quarter_end,
-        "inputs": _inputs_used(chosen), "stage_1_choice": stage1_choice.name,
+        "name": final_choice.name, "is_ensemble": isinstance(final_choice, Ensemble),
+        "members": [m.name for m in members], "rule_choice_before_inputs_earn_their_place": rule_choice.name,
+        "single_configuration_after_inputs_earn_their_place": single.name,
+        "inputs": _inputs_used(final_choice), "stage_1_choice": stage1_choice.name,
         "trained_on_rows": final.n_fit_rows_, "rows_used_after_treatment": final.n_model_rows_,
-        "suspect_rows_in_training": final.n_suspect_in_fit_,
-        "configurations_compared": len(pool),
-        "configurations_by_stage": {"stage_1": len(stage1), "stage_2": len(stage2),
-                                    "added_by_decision_tables": len(pool) - len(stage1) - len(stage2)},
+        "suspect_rows_in_training": final.n_suspect_in_fit_, "configurations_compared": len(pool),
+        "configurations_by_stage": {"stage_1": len(stage1), "stage_2": len(stage2), "stage_4": len(stage4),
+                                    "stage_3_added_by_tables_and_elimination":
+                                        len(pool) - len(stage1) - len(stage2) - len(stage4)},
     }
     write_json("chosen_configuration.json", chosen_record)
     write_results_markdown(
-        RESULTS / "RESULTS.md", runner=runner, chosen=chosen, stage1_choice=stage1_choice, compare=compare,
-        selection=selection, decisions=decisions, month_table=month_table, chosen_record=chosen_record,
-        december=december_record, coords=coords, environment=environment, cities=cities, predictions=predictions,
-        n_stage1=len(stage1), n_stage2=len(stage2), n_extra=len(pool) - len(stage1) - len(stage2),
+        RESULTS / "RESULTS.md", runner=runner, final_choice=final_choice, single=single, rule_choice=rule_choice,
+        compare=compare, selection=selection, decisions=decisions, month_table=month_table,
+        chosen_record=chosen_record, december=december_record, coords=coords, environment=environment,
+        cities=cities, predictions=predictions,
     )
     log(f"Finished in {time.time() - started:.0f} s")
     log.save()
 
 
-def _decision_tables(runner, chosen, stage1_choice) -> dict:
-    """One table per decision, other choices held at the chosen configuration."""
-    baseline = Candidate("baseline", "drop" if chosen.treatment == "robust" else chosen.treatment, BASELINE_FEATURES)
-    learned = chosen if chosen.model != "baseline" else Candidate("linear", "drop", BASELINE_FEATURES)
-    core = learned.features.without_newer_inputs()
+def _no_market_level(c) -> bool:
+    """Eligible under the rule and without market_index's level (its daily deviation is allowed)."""
+    return eligible(c) and not c.features.market_index
+
+
+def _with_ensemble(runner, single, contenders, rows: list, label: str):
+    """Rule step 5: the contenders' average replaces ``single`` only if it measurably beats it."""
+    ensemble = Ensemble(tuple(sorted(contenders, key=lambda c: c.name)))
+    if len(ensemble.members) < 2:
+        rows.append({"rule": label, "configuration": "not formed: fewer than 2 contenders",
+                     "members": len(ensemble.members), "single_choice": single.name, "ensemble_adopted": False})
+        return single
+    b = runner.bootstrap(single, ensemble)  # single minus ensemble
+    adopt = b["ci_low"] > 0
+    rows.append({"rule": label, "configuration": ensemble.name, "members": len(ensemble.members),
+                 **{f"{s}_MAE": runner.get(s, ensemble).scores["MAE_all"] for s in ALL_TESTS},
+                 "average_MAE": runner.average(ensemble), "average_MAE_clean": runner.average(ensemble, part="clean"),
+                 "single_choice": single.name, "single_average_MAE": runner.average(single),
+                 "single_minus_ensemble": b["mae_diff"], "ci_low": b["ci_low"], "ci_high": b["ci_high"],
+                 "ensemble_adopted": adopt})
+    return ensemble if adopt else single
+
+
+def _decision_tables(runner, chosen: Candidate) -> dict:
+    """One table per decision, other choices held at ``chosen`` (a single configuration)."""
+    learned = chosen if chosen.model != "baseline" else Candidate("gbm", "drop", BASELINE_FEATURES)
+    fs, model, treat = learned.features, learned.model, learned.treatment
+    quote_forms = {"no quote_signal": replace(fs, quote_signal=False, quote_within_day=False),
+                   "raw quote_signal (evidence only)": replace(fs, quote_signal=True, quote_within_day=False),
+                   "quote_signal within-day": replace(fs, quote_signal=False, quote_within_day=True)}
+    broader = {f"history {'on' if h else 'off'}, recency {r or 'off'}": replace(fs, history=h, recency=r)
+               for h in (False, True) for r in (0, 180, 365)}
+    # every combination of daily deviation, early-year and quarter-end markers, with the
+    # chosen configuration's other inputs and options kept
+    newer = [fs] + [replace(o, quote_within_day=fs.quote_within_day, history=fs.history, recency=fs.recency)
+                    for o in new_input_options(fs)]
     return {
         "models": decision_table(runner, {
-            "baseline": baseline,
-            **{m: Candidate(m, chosen.treatment, chosen.features) for m in ("linear", "gbm", "linear_gbm")},
+            "baseline": Candidate("baseline", "drop", BASELINE_FEATURES),
+            **{m: Candidate(m, treat, fs) for m in ("linear", "gbm", "linear_gbm")},
         }, chosen, "model"),
         "suspect_prices": decision_table(runner, {
-            t: Candidate(learned.model, t, learned.features) for t in ("keep", "drop", "robust")
+            t: Candidate(model, t, fs) for t in ("keep", "drop", "robust")
         }, chosen, "suspect_price_treatment"),
         "market_inputs_and_trend": decision_table(runner, {
-            fs.name: Candidate(learned.model, learned.treatment, fs.with_newer_inputs_of(learned.features))
-            for fs in sorted(BASE_FEATURE_SETS, key=lambda f: (not f.trend, f.market_index, f.quote_signal))
+            base.name: Candidate(model, treat, base.with_newer_inputs_of(fs))
+            for base in sorted(BASE_FEATURE_SETS, key=lambda f: (not f.trend, f.market_index, f.quote_signal))
         }, chosen, "inputs"),
+        "quote_signal_forms": decision_table(runner, {
+            label: Candidate(model, treat, f) for label, f in quote_forms.items()
+        }, chosen, "quote_signal"),
         "newer_inputs": decision_table(runner, {
-            fs.name: Candidate(learned.model, learned.treatment, fs) for fs in [core] + new_input_options(core)
+            f.name: Candidate(model, treat, f) for f in dict.fromkeys(newer)
         }, chosen, "inputs"),
+        "history_and_recency": decision_table(runner, {
+            label: Candidate(model, treat, f) for label, f in broader.items()
+        }, chosen, "option"),
     }
 
 
@@ -295,7 +433,32 @@ def _candidates(selection, candidates):
     return [by_name[f"{m} | {t} | {f}"] for m, t, f in zip(selection["model"], selection["treatment"], selection["features"])]
 
 
-def _inputs_used(c: Candidate) -> str:
+def _expected_nov_dec(mix_table: pd.DataFrame, nov_dec_shares: dict) -> pd.DataFrame:
+    """Expected Nov-Dec MAE: each lane-mix category's MAE, weighted by its Nov-Dec share.
+
+    A category's MAE is the plain mean of its MAE over the forward tests that contain
+    it; "touches a city never seen" occurs only in the unseen-city test, so its MAE
+    comes from there.
+    """
+    rows = []
+    forward = mix_table[mix_table["test"].isin(config.FORWARD_TESTS)]
+    for part in ("all", "clean"):
+        total, detail = 0.0, {}
+        for k in LANE_MIX:
+            source = forward[forward["lane_mix"] == k]
+            if source.empty:
+                source = mix_table[(mix_table["lane_mix"] == k) & (mix_table["test"] == "unseen_city")]
+            detail[k] = source[f"MAE_{part}"].mean()
+            total += nov_dec_shares[k] / 100 * detail[k]
+        per_test = [np.average(g[f"MAE_{part}"], weights=g["rows"]) for _, g in forward.groupby("test")]
+        rows.append({"metric": f"MAE_{part}", **{f"{k} (MAE)": v for k, v in detail.items()},
+                     "expected_nov_dec": total, "forward_test_average": float(np.mean(per_test))})
+    return pd.DataFrame(rows)
+
+
+def _inputs_used(c) -> str:
+    if isinstance(c, Ensemble):
+        return "average of " + "; ".join(f"[{m.name}: {_inputs_used(m)}]" for m in c.members)
     if c.model == "baseline":
         return "lane (pickup, delivery, equipment) median rate per mile, distance"
     base = ("log distance, equipment, weight, weight missing flag, weight capped flag, "
@@ -307,6 +470,8 @@ def _inputs_used(c: Candidate) -> str:
         ("time trend", f.trend), ("market_index", f.market_index), ("quote_signal", f.quote_signal),
         (f"market_index daily deviation ({f.market_deviation} 7 days)", f.market_deviation),
         (f"early-year marker ({f.early_year})", f.early_year), ("quarter-end marker (last 7 days)", f.quarter_end),
+        ("quote_signal within-day", f.quote_within_day), ("lane and city history", f.history),
+        (f"recency weighting (half-life {f.recency} days)", f.recency),
     ) if used]
     return base + (", " + ", ".join(extra) if extra else "")
 

@@ -220,3 +220,72 @@ def quarter_end_evidence(labelled_clean, rule) -> pd.DataFrame:
                      "last_7_days": final, "change_pct": 100 * (final / early - 1),
                      "first_7_days_next_month": after})
     return pd.DataFrame(rows)
+
+
+def _weekday_adjusted_level(labelled_clean, rule) -> pd.Series:
+    d = _daily_relative_price(labelled_clean, rule)
+    factor = d.groupby("weekday")["relative_price"].transform("mean") / d["relative_price"].mean()
+    return d["relative_price"] / factor
+
+
+def quote_signal_evidence(labelled_clean, validation_clean, rule) -> pd.DataFrame:
+    """Measurements behind the decision to exclude raw quote_signal (README section 4)."""
+    rows = []
+    level = _weekday_adjusted_level(labelled_clean, rule)
+    for name, frame in (("labelled", labelled_clean), ("Nov-Dec", validation_clean)):
+        daily = frame.groupby("date")["quote_signal"].mean()
+        rows.append({"measure": f"{name}: std of daily mean quote_signal", "value": daily.std()})
+    daily_qs = labelled_clean.groupby("date")["quote_signal"].mean()
+    rows.append({"measure": "labelled: corr of daily mean quote_signal with daily price level (weekday adjusted)",
+                 "value": daily_qs.corr(level.reindex(daily_qs.index))})
+    for name, frame, months in (("labelled", labelled_clean, (3, 6, 9)), ("Nov-Dec", validation_clean, (12,))):
+        daily = frame.groupby("date")["quote_signal"].mean()
+        for m in months:
+            month = daily[daily.index.month == m]
+            cut = month.index.max() - pd.Timedelta(days=config.QUARTER_END_DAYS - 1)
+            rows.append({"measure": f"{name} 2025-{m:02d}: daily mean quote_signal, rest of month",
+                         "value": month[month.index < cut].mean()})
+            rows.append({"measure": f"{name} 2025-{m:02d}: daily mean quote_signal, last 7 days",
+                         "value": month[month.index >= cut].mean()})
+    # within-day part against within-day price, by month
+    clean = labelled_clean[~rule.flag(labelled_clean)].copy()
+    rel = np.log(clean[config.TARGET] / clean["distance"] / rule.reference_rpm(clean))
+    rel_wd = rel - rel.groupby(clean["date"]).transform("mean")
+    qs_wd = clean["quote_signal"] - clean.groupby("date")["quote_signal"].transform("mean")
+    for month, idx in clean.groupby(clean["date"].dt.strftime("%Y-%m")).groups.items():
+        rows.append({"measure": f"labelled {month}: corr of within-day quote_signal with within-day price",
+                     "value": qs_wd.loc[idx].corr(rel_wd.loc[idx])})
+    return pd.DataFrame(rows)
+
+
+def other_claims_evidence(labelled_clean, validation_clean, rule) -> pd.DataFrame:
+    """Daily volume, city imbalance and input shift between labelled and Nov-Dec."""
+    rows = []
+    level = _weekday_adjusted_level(labelled_clean, rule)
+    for name, frame in (("labelled", labelled_clean), ("Nov-Dec", validation_clean)):
+        rows.append({"measure": f"{name}: loads per day", "value": frame.groupby("date").size().mean()})
+    volume = labelled_clean.groupby("date").size()
+    weekday = volume.groupby(volume.index.dayofweek).transform("mean")
+    rows.append({"measure": "labelled: corr of weekday-adjusted daily load count with daily price level",
+                 "value": (volume / weekday).corr(level.reindex(volume.index))})
+    # city imbalance: per city and month, (outbound - inbound) / (outbound + inbound)
+    # against the mean relative price of the city's outbound loads
+    clean = labelled_clean[~rule.flag(labelled_clean)].copy()
+    clean["rel"] = np.log(clean[config.TARGET] / clean["distance"] / rule.reference_rpm(clean))
+    clean["month"] = clean["date"].dt.to_period("M")
+    out = clean.groupby(["pickup", "month"]).agg(outbound=("rel", "size"), premium=("rel", "mean"))
+    inb = clean.groupby(["delivery", "month"]).size().rename("inbound")
+    inb.index = inb.index.set_names(["pickup", "month"])
+    cm = out.join(inb, how="inner")
+    imbalance = (cm["outbound"] - cm["inbound"]) / (cm["outbound"] + cm["inbound"])
+    rows.append({"measure": "labelled: corr of city-month imbalance with city outbound price premium",
+                 "value": imbalance.corr(cm["premium"])})
+    rows.append({"measure": "labelled: city-months in that correlation", "value": len(cm)})
+    for col in ("distance", "weight", "market_index", "quote_signal"):
+        for name, frame in (("labelled", labelled_clean), ("Nov-Dec", validation_clean)):
+            rows.append({"measure": f"{name}: {col} mean", "value": frame[col].mean()})
+            rows.append({"measure": f"{name}: {col} std", "value": frame[col].std()})
+    for eq in ("Dry Van", "Flatbed", "Reefer"):
+        for name, frame in (("labelled", labelled_clean), ("Nov-Dec", validation_clean)):
+            rows.append({"measure": f"{name}: share {eq} (%)", "value": 100 * (frame["equipment"] == eq).mean()})
+    return pd.DataFrame(rows)

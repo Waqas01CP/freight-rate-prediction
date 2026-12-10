@@ -58,22 +58,25 @@ def test_fit_sees_no_test_row_and_predict_sees_no_price(labelled, split, model, 
         seen["fit"] = frame.copy()
         return real_fit(self, frame)
 
-    def spy_predict(self, frame, *args, **kwargs):
+    def spy_predict(self, frame, context=None):
         seen["predict_columns"] = list(frame.columns)
-        return real_predict(self, frame, *args, **kwargs)
+        seen["context_columns"] = [] if context is None else list(context.columns)
+        return real_predict(self, frame, context)
 
     monkeypatch.setattr(RatePipeline, "fit", spy_fit)
     monkeypatch.setattr(RatePipeline, "predict", spy_predict)
 
     cleaner = InputCleaner().fit(labelled)
     rule = SuspectPriceRule().fit(cleaner.transform(labelled))
-    features = FeatureSet(True, False, market_deviation="trailing", early_year="ramp", quarter_end=True)
+    features = FeatureSet(True, False, market_deviation="trailing", early_year="ramp", quarter_end=True,
+                          quote_within_day=True, history=True, recency=180)
     result = run_test(Candidate(model, "drop", features), labelled, split, cleaner, rule)
 
     test_start = pd.Timestamp(config.SPLITS[split]["test"][0])
     assert (seen["fit"]["date"] < test_start).all(), "a test-period row reached training"
     assert not set(seen["fit"]["load_id"]) & set(result.test["load_id"])
     assert config.TARGET not in seen["predict_columns"], "the model was shown test prices"
+    assert config.TARGET not in seen["context_columns"], "the context rows carried test prices"
 
 
 def test_learned_values_come_from_training_rows_only(labelled):

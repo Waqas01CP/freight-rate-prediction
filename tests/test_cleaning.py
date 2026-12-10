@@ -1,5 +1,7 @@
 """The cleaning rules: each test fails if its rule stops doing what the README says."""
 
+from itertools import count
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -7,6 +9,8 @@ import pytest
 from freight_rates import config
 from freight_rates.cleaning import InputCleaner, SuspectPriceRule
 from freight_rates.data import haversine_miles
+
+_IDS = count()  # load_ids are unique, as in the real data
 
 # Two cities about 100 straight-line miles apart, and a third further away.
 CITY = {"A": (40.0, -80.0), "B": (41.4, -80.3), "C": (42.0, -84.0)}
@@ -18,7 +22,7 @@ def make_rows(n=20, pickup="A", delivery="B", distance=None, weight=30000.0, rat
     straight = float(haversine_miles(p[0], p[1], d[0], d[1]))
     distance = straight * 1.18 if distance is None else distance
     rows = pd.DataFrame({
-        "load_id": [f"X-{pickup}{delivery}-{i}" for i in range(n)],
+        "load_id": [f"X-{next(_IDS):06d}" for _ in range(n)],
         "pickup": pickup, "delivery": delivery,
         "pickup_lat": p[0], "pickup_lon": p[1], "delivery_lat": d[0], "delivery_lon": d[1],
         "distance": distance, "equipment": equipment, "weight": weight,

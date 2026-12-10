@@ -88,3 +88,45 @@ def test_linear_plus_boosting_keeps_calendar_inputs_out_of_the_trees():
     assert trees.market_deviation == "trailing"
     frame = make_rows(3).assign(market_dev_trailing=0.0)
     assert list(optional_columns(frame, trees).columns) == ["market_deviation"]
+
+
+def test_quote_within_day_is_the_load_minus_its_date_mean():
+    rows = pd.concat([make_rows(1, date="2025-03-03", quote_signal=v) for v in (1.0, 2.0, 3.0)]
+                     + [make_rows(1, date="2025-03-04", quote_signal=5.0)], ignore_index=True)
+    out = InputCleaner().fit(rows).transform(rows)
+    assert out["quote_signal_within_day"].tolist() == [-1.0, 0.0, 1.0, 0.0]
+    # with context rows of the same date, the date mean includes them, each load once
+    one = rows.iloc[[0]]
+    assert InputCleaner().fit(rows).transform(one, context=rows)["quote_signal_within_day"].iloc[0] == -1.0
+    others = rows.iloc[1:]
+    assert InputCleaner().fit(rows).transform(one, context=others)["quote_signal_within_day"].iloc[0] == -1.0
+
+
+def test_history_encoding_never_uses_a_rows_own_price():
+    from freight_rates.encodings import HistoryEncoder
+
+    rows = pd.concat([make_rows(12, "A", "B"), make_rows(12, "B", "C"), make_rows(12, "A", "C")], ignore_index=True)
+    rows["distance"] = 500.0  # one distance band, so lanes differ only by their own prices
+    lane_offset = np.repeat([0.0, 0.1, 0.2], 12)
+    # distinct prices within each lane, so a lane's median moves when one price moves
+    # small steps within the first lane, larger ones elsewhere, so moving one price of the
+    # first lane shifts that lane's median by a different amount than the overall median
+    steps = np.r_[np.arange(12) * 0.001, np.arange(24) * 0.01]
+    y = pd.Series(np.log(1000.0) + lane_offset + steps, index=rows.index)
+    changed = y.copy()
+    changed.iloc[0] += 3.0  # the lane's lowest price becomes by far its highest
+    before = HistoryEncoder().out_of_fold(rows, y)
+    after = HistoryEncoder().out_of_fold(rows, changed)
+    pd.testing.assert_series_equal(before.iloc[0], after.iloc[0])
+    # positive control: an in-fold encoding (fitted on all rows) does see the change
+    in_fold = HistoryEncoder().fit(rows, y).transform(rows)["history_lane"].iloc[0]
+    in_fold_changed = HistoryEncoder().fit(rows, changed).transform(rows)["history_lane"].iloc[0]
+    assert in_fold != in_fold_changed
+
+
+def test_recency_weights_halve_every_half_life():
+    from freight_rates.encodings import recency_weights
+
+    dates = pd.Series(pd.to_datetime(["2025-01-01", "2025-06-30", "2025-12-27"]))
+    w = recency_weights(dates, 180)
+    assert w[-1] == 1.0 and w[1] == pytest.approx(0.5) and recency_weights(dates, 0) is None

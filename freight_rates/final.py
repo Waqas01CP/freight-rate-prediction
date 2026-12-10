@@ -32,7 +32,27 @@ def december_market_fill(december: pd.DataFrame, validation: pd.DataFrame) -> pd
     return fill
 
 
-def fit_final(candidate: Candidate, labelled: pd.DataFrame) -> RatePipeline:
+class EnsemblePipeline:
+    """Fits every member on the same rows; predicts the mean of their predictions."""
+
+    def __init__(self, members):
+        self.members = members
+
+    def fit(self, labelled: pd.DataFrame) -> "EnsemblePipeline":
+        self.pipes_ = [RatePipeline(m).fit(labelled) for m in self.members]
+        first = self.pipes_[0]
+        self.cleaner_ = first.cleaner_
+        self.n_fit_rows_, self.n_model_rows_, self.n_suspect_in_fit_ = (
+            first.n_fit_rows_, first.n_model_rows_, first.n_suspect_in_fit_)
+        return self
+
+    def predict(self, frame: pd.DataFrame, context: pd.DataFrame | None = None) -> np.ndarray:
+        return np.mean([p.predict(frame, context) for p in self.pipes_], axis=0)
+
+
+def fit_final(candidate, labelled: pd.DataFrame):
+    if getattr(candidate, "model", "") == "ensemble":
+        return EnsemblePipeline(list(candidate.members)).fit(labelled)
     return RatePipeline(candidate).fit(labelled)
 
 

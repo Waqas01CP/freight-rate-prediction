@@ -24,6 +24,8 @@ test, or all labelled rows for the final model), so a test never leaks into them
     * market_index and quote_signal: loads on the same date carry almost the same
       market_index, so a missing value is filled with that date's mean. This uses
       inputs only (never prices), so it may use the rows being predicted.
+    * quote_signal within-day part (an optional model input): each load's value minus
+      the mean over that date's loads, from the rows transformed and any context rows.
     * market_index daily deviation (an optional model input): the date's mean index
       minus the mean of the daily means over 7 days, one of each weekday, so it keeps
       the day-to-day movement and the weekly cycle and removes the level. "trailing"
@@ -101,6 +103,7 @@ class InputCleaner:
         for col in ("market_index", "quote_signal"):
             self._fill_by_date(out, col)
         self._market_deviation(out, context)
+        self._quote_within_day(out, context)
         return out
 
     # -- individual rules -------------------------------------------------
@@ -161,10 +164,7 @@ class InputCleaner:
 
 
     def _market_deviation(self, out: pd.DataFrame, context: pd.DataFrame | None) -> None:
-        own = out[["date", "market_index"]]
-        if context is not None:
-            own = pd.concat([own, context[["date", "market_index"]]])
-        daily = own.groupby("date")["market_index"].mean()
+        daily = _rows_with_context(out, context, "market_index").groupby("date")["market_index"].mean()
         fitted = self.date_means_["market_index"]
         daily = daily.combine_first(fitted[~fitted.index.isin(daily.index)]).sort_index()
         daily = daily.asfreq("D")  # calendar days, so a window is always 7 days long
@@ -176,6 +176,31 @@ class InputCleaner:
         for kind, mean in means.items():
             deviation = (daily - mean).fillna(0.0)
             out[f"market_dev_{kind}"] = out["date"].map(deviation).to_numpy()
+
+
+    @staticmethod
+    def _quote_within_day(out: pd.DataFrame, context: pd.DataFrame | None) -> None:
+        """Each load's quote_signal minus the mean over that date's loads (inputs only).
+
+        The date's loads are the rows transformed plus any context rows for that date.
+        """
+        daily = _rows_with_context(out, context, "quote_signal").groupby("date")["quote_signal"].mean()
+        out["quote_signal_within_day"] = out["quote_signal"] - out["date"].map(daily)
+
+
+def _rows_with_context(out: pd.DataFrame, context: pd.DataFrame | None, column: str) -> pd.DataFrame:
+    """The rows being transformed plus the context rows, each load counted once.
+
+    Context rows whose load_id is already among the transformed rows are left out, so
+    a frame passed together with a context that contains it is not counted twice.
+    """
+    rows = out[["date", column]]
+    if context is None:
+        return rows
+    extra = context
+    if "load_id" in context and "load_id" in out:
+        extra = context[~context["load_id"].isin(out["load_id"])]
+    return pd.concat([rows, extra[["date", column]]])
 
 
 def _city_coordinates(frame: pd.DataFrame) -> pd.DataFrame:

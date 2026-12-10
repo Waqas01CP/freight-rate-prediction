@@ -16,6 +16,10 @@ dropped and no optional inputs (the earlier choice, before the May-Jun test).
    quote_signal, with market_index, or with neither (all with suspect prices
    dropped and the Jan-Feb marker).
    Written to results/extra_checks_december_marker.csv.
+5. market_index relative to its own recent level over a longer window (28 and 56
+   days, trailing) instead of its level, to keep multi-week swings without the
+   level. Same tests and configuration family as check 4 of run_pipeline's grid
+   (gbm and linear_gbm, drop, early-year ramp, quarter-end marker).
 """
 
 from __future__ import annotations
@@ -108,6 +112,19 @@ def main():
     models.optional_columns = original_columns
 
     config.RESULTS_DIR.mkdir(exist_ok=True)
+    pd.DataFrame(rows).round(4).to_csv(config.RESULTS_DIR / "extra_checks.csv", index=False, lineterminator="\n")
+
+    window = config.MARKET_DEVIATION_WINDOW_DAYS
+    for days in (28, 56):
+        config.MARKET_DEVIATION_WINDOW_DAYS = days
+        for model in ("gbm", "linear_gbm"):
+            fs = FeatureSet(False, False, trend=False, market_deviation="trailing", early_year="ramp", quarter_end=True)
+            for split in config.FORWARD_TESTS + ["unseen_city"]:
+                s = run_test(models.Candidate(model, "drop", fs), labelled, split, ref_cleaner, ref_rule).scores
+                rows.append({"check": "longer market_index deviation, no level", "variant": f"{days}-day trailing",
+                             "model": model, "split": split, "MAE_all": s["MAE_all"], "MAE_clean": s["MAE_clean"],
+                             "MAPE_pct_clean": s["MAPE_pct_clean"]})
+    config.MARKET_DEVIATION_WINDOW_DAYS = window
     pd.DataFrame(rows).round(4).to_csv(config.RESULTS_DIR / "extra_checks.csv", index=False, lineterminator="\n")
 
     validation, december = load_validation(), load_december_inputs()

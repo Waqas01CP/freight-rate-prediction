@@ -18,6 +18,16 @@ Optional inputs (each is kept only if it wins under the choice rule):
                         model learn the lower early-year level separately, so later
                         dates are predicted at the level from March on.
 * ``quarter_end``       1 in the last 7 days of March, June, September and December.
+* ``quote_within_day``  each load's quote_signal minus the mean over that date's loads
+                        (computed in cleaning.py). Keeps how a load's quote compares
+                        with the same day's other loads; removes the daily level.
+* ``history``           historical rate of the lane, the pickup city and the delivery
+                        city (encodings.py), for the tree models only.
+* ``recency``           a training option, not an input: rows are weighted by
+                        0.5 ** (age in days / half-life), age counted back from the last
+                        training date. 0 means equal weights.
+
+Raw quote_signal is run as evidence but never chosen (see experiments.py).
 """
 
 from __future__ import annotations
@@ -42,6 +52,9 @@ class FeatureSet:
     market_deviation: str = ""  # "", "trailing" or "centred"
     early_year: str = ""  # "", "jan_feb" or "ramp"
     quarter_end: bool = False
+    quote_within_day: bool = False
+    history: bool = False
+    recency: int = 0  # half-life in days; 0 = no recency weighting
 
     @property
     def name(self) -> str:
@@ -56,21 +69,42 @@ class FeatureSet:
             parts.append(f"early_year_{self.early_year}")
         if self.quarter_end:
             parts.append("quarter_end")
+        if self.quote_within_day:
+            parts.append("quote_within_day")
+        if self.history:
+            parts.append("lane_history")
+        if self.recency:
+            parts.append(f"recency{self.recency}")
         return "+".join(parts)
 
     @property
     def n_inputs(self) -> int:
-        return sum(bool(v) for v in (self.trend, self.market_index, self.quote_signal,
-                                     self.market_deviation, self.early_year, self.quarter_end))
+        return sum(bool(v) for v in (self.trend, self.market_index, self.quote_signal, self.market_deviation,
+                                     self.early_year, self.quarter_end, self.quote_within_day, self.history,
+                                     self.recency))
+
+    OPTIONS = ("trend", "market_index", "quote_signal", "market_deviation", "early_year", "quarter_end",
+               "quote_within_day", "history", "recency")
+
+    def present(self) -> list[str]:
+        """Names of the optional inputs (and training options) that are switched on."""
+        return [o for o in self.OPTIONS if getattr(self, o)]
+
+    def without(self, option: str) -> "FeatureSet":
+        """The same set with one optional input switched off."""
+        default = {"market_deviation": "", "early_year": "", "recency": 0}.get(option, False)
+        return replace(self, **{option: default})
 
     def without_newer_inputs(self) -> "FeatureSet":
         """Only trend, market_index and quote_signal (the stage 1 inputs)."""
-        return replace(self, market_deviation="", early_year="", quarter_end=False)
+        return replace(self, market_deviation="", early_year="", quarter_end=False, quote_within_day=False,
+                       history=False, recency=0)
 
     def with_newer_inputs_of(self, other: "FeatureSet") -> "FeatureSet":
-        """This set's stage 1 inputs plus ``other``'s newer inputs."""
+        """This set's stage 1 inputs plus ``other``'s newer inputs and options."""
         return replace(self, market_deviation=other.market_deviation, early_year=other.early_year,
-                       quarter_end=other.quarter_end)
+                       quarter_end=other.quarter_end, quote_within_day=other.quote_within_day,
+                       history=other.history, recency=other.recency)
 
     def without_dates(self) -> "FeatureSet":
         """The same set without the inputs built from the calendar date."""
@@ -127,4 +161,6 @@ def optional_columns(frame: pd.DataFrame, fs: FeatureSet) -> pd.DataFrame:
         out["early_year"] = early_year(frame["date"], fs.early_year)
     if fs.quarter_end:
         out["quarter_end"] = quarter_end(frame["date"])
+    if fs.quote_within_day:
+        out["quote_within_day"] = frame["quote_signal_within_day"]
     return out
