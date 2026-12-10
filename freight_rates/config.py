@@ -50,9 +50,10 @@ SPLITS = {
     # Same periods as sep_oct, but a set of cities is removed from training entirely
     # and the test keeps only loads touching those cities. Reported, never used to choose.
     "unseen_city": {"train": ("2025-01-01", "2025-08-31"), "test": ("2025-09-01", "2025-10-31")},
-    # Report-only October checks, never used to choose. oct_after_sep is the closest
-    # test to the final model (which trains up to the last labelled month);
-    # oct_skip_sep is the same October without September in training.
+    # October checks, never used to choose a configuration. oct_after_sep is the
+    # closest test to the final model (which trains up to the last labelled month) and
+    # is one of the two tests that set the blend weight; oct_skip_sep is the same
+    # October without September in training, report only.
     "oct_after_sep": {"train": ("2025-01-01", "2025-09-30"), "test": ("2025-10-01", "2025-10-31")},
     "oct_skip_sep": {"train": ("2025-01-01", "2025-08-31"), "test": ("2025-10-01", "2025-10-31")},
 }
@@ -69,7 +70,7 @@ TEST_LABELS = {
     "jul_aug": "Jan-Jun to Jul-Aug",
     "sep_oct": "Jan-Aug to Sep-Oct",
     "unseen_city": "Unseen cities (Jan-Aug to Sep-Oct)",
-    "oct_after_sep": "Jan-Sep to Oct (report only)",
+    "oct_after_sep": "Jan-Sep to Oct (used to set the weight)",
     "oct_skip_sep": "Jan-Aug to Oct (report only)",
 }
 # Validation has 8 cities that never appear in the labelled data, so the
@@ -96,7 +97,9 @@ SHORT_HAUL_ALLOWANCE_MILES = 70.0
 WEIGHT_CAP = 47_500.0
 
 # Suspect price rule: rate per mile divided by the median rate per mile of the
-# same lane and equipment. Normal loads sit between about 0.87 and 1.10.
+# same lane and equipment. Unflagged loads sit between 0.807 and 1.219 of it, and no
+# load falls between 0.5 and 0.8 or between 1.3 and 2.0
+# (results/data_quality_suspect_by_overview.csv).
 SUSPECT_HIGH_RATIO = 2.0
 SUSPECT_LOW_RATIO = 0.5
 # Fewest rows a lane-and-equipment group needs before its median is trusted.

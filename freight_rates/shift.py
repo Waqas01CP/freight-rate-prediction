@@ -1,4 +1,4 @@
-"""How different the Nov-Dec inputs are from the labelled inputs (task: shift check).
+"""How different the Nov-Dec inputs are from the labelled inputs (the shift check).
 
 A classifier learns to tell labelled rows (Jan to Oct) from validation rows (Nov to
 Dec) from the inputs alone. If it cannot (AUC near 0.5), the inputs look alike; the

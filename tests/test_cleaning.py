@@ -130,8 +130,11 @@ def test_suspect_rule_flags_corrupted_prices_only(training):
 
 
 def test_suspect_rule_thresholds_sit_between_normal_and_corrupted():
-    assert 1.10 < config.SUSPECT_HIGH_RATIO < 3.9
-    assert 0.29 < config.SUSPECT_LOW_RATIO < 0.87
+    # Measured on all labelled rows (results/data_quality_suspect_by_overview.csv):
+    # unflagged loads span 0.807 to 1.219 of their reference rate; the flagged ones
+    # have medians 0.288 (low) and 3.341 (high).
+    assert 1.219 < config.SUSPECT_HIGH_RATIO < 3.341
+    assert 0.288 < config.SUSPECT_LOW_RATIO < 0.807
 
 
 def test_short_lane_far_from_straight_line_is_kept_when_it_matches_its_lane(training):

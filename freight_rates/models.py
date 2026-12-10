@@ -1,8 +1,8 @@
-"""The candidate models (decision D6) and the pipeline that wraps cleaning around them.
+"""The candidate models and the pipeline that wraps cleaning around them.
 
 All models learn log(price) and return log(price); ``RatePipeline`` turns that back
 into dollars. ``robust=True`` switches each model to a loss that resists outliers
-(decision D3, treatment b).
+(one of the three treatments of suspect prices; the others drop or keep them).
 
 * ``LaneMedianBaseline``  usual rate per mile of the lane times distance.
 * ``LogLinearModel``      linear regression on log price.

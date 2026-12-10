@@ -48,7 +48,7 @@ def test_held_out_cities_are_fixed_by_the_seed(labelled):
 
 
 @pytest.mark.parametrize("split", SPLITS)
-@pytest.mark.parametrize("model", ["baseline", "linear"])
+@pytest.mark.parametrize("model", ["baseline", "linear", "gbm", "linear_gbm"])
 def test_fit_sees_no_test_row_and_predict_sees_no_price(labelled, split, model, monkeypatch):
     """Runs every test, with the date-level inputs switched on so they go through the same path."""
     seen = {}

@@ -17,8 +17,9 @@ DECEMBER_COLUMNS = ["pickup", "delivery", "distance", "equipment", "weight", "da
 
 
 def december_market_fill(december: pd.DataFrame, validation: pd.DataFrame) -> pd.DataFrame:
-    """Decision D5: each December date gets that date's mean market_index and
-    quote_signal over the validation loads of the same date (missing values ignored).
+    """The chart rows carry no market_index or quote_signal, so each December date
+    gets that date's mean market_index and quote_signal over the validation loads of
+    the same date (missing values ignored).
     Inputs only, never prices."""
     daily = validation.groupby("date").agg(
         market_index=("market_index", "mean"),
@@ -72,7 +73,7 @@ def predict_validation(pipe: RatePipeline, validation: pd.DataFrame) -> pd.DataF
 
 
 def december_model_inputs(december: pd.DataFrame, fill: pd.DataFrame) -> pd.DataFrame:
-    """The chart rows as the model receives them: the fixed inputs plus the D5 fills."""
+    """The chart rows as the model receives them: the fixed inputs plus the date-mean fills above."""
     inputs = december.drop(columns=["predicted_rate"]).copy()
     inputs["market_index"] = fill["market_index"].to_numpy()
     inputs["quote_signal"] = fill["quote_signal"].to_numpy()
