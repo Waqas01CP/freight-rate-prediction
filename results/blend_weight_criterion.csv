@@ -1,0 +1,11 @@
+weight_on_index,test,MAE_all,minus_weight_0.5,ci_low,ci_high,measurably_better_than_0.5,chosen
+0.0,sep_oct,94.9644,1.0337,-1.7383,4.0709,False,False
+0.0,oct_after_sep,95.4127,-0.7774,-2.4639,1.2771,False,False
+0.25,sep_oct,91.5634,-2.3672,-3.8166,-0.7078,True,True
+0.25,oct_after_sep,94.6157,-1.5743,-2.4985,-0.4381,True,True
+0.5,sep_oct,93.9306,0.0,0.0,0.0,False,False
+0.5,oct_after_sep,96.1901,0.0,0.0,0.0,False,False
+0.75,sep_oct,101.7755,7.8449,6.308,9.213,False,False
+0.75,oct_after_sep,99.9582,3.7681,2.451,4.9132,False,False
+1.0,sep_oct,113.9076,19.977,17.1942,22.4651,False,False
+1.0,oct_after_sep,105.4898,9.2998,6.5779,11.6945,False,False

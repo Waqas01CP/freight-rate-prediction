@@ -1,11 +1,11 @@
 test,lane_mix,rows,MAE_all,MAE_clean
-may_jun,lane and equipment seen 5+ times,1735,79.9272,41.6801
-may_jun,lane and equipment seen 1-4 times,6222,111.4639,52.4242
-may_jun,"lane and equipment never seen, both cities seen",1739,108.3116,58.2039
-jul_aug,lane and equipment seen 5+ times,3356,102.3483,34.3592
-jul_aug,lane and equipment seen 1-4 times,5326,86.1156,39.7174
-jul_aug,"lane and equipment never seen, both cities seen",989,72.2591,42.5162
-sep_oct,lane and equipment seen 5+ times,4562,108.071,52.4519
-sep_oct,lane and equipment seen 1-4 times,4384,120.4613,62.8592
-sep_oct,"lane and equipment never seen, both cities seen",577,110.2597,66.9131
-unseen_city,touches a city never seen,2516,124.0102,65.5557
+may_jun,lane and equipment seen 5+ times,1735,109.9019,71.998
+may_jun,lane and equipment seen 1-4 times,6222,140.8283,82.1194
+may_jun,"lane and equipment never seen, both cities seen",1739,136.4762,86.6292
+jul_aug,lane and equipment seen 5+ times,3356,109.5867,41.8665
+jul_aug,lane and equipment seen 1-4 times,5326,92.1878,45.8772
+jul_aug,"lane and equipment never seen, both cities seen",989,78.6073,48.8852
+sep_oct,lane and equipment seen 5+ times,4562,88.168,32.3979
+sep_oct,lane and equipment seen 1-4 times,4384,96.0103,37.9978
+sep_oct,"lane and equipment never seen, both cities seen",577,84.6219,40.8791
+unseen_city,touches a city never seen,2516,98.5829,39.78

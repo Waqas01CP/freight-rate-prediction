@@ -1,5 +1,7 @@
 test,description,train_period,test_period,train_rows,test_rows,used_to_choose,held_out_cities
-may_jun,Jan-Apr to May-Jun,2025-01-01 to 2025-04-30,2025-05-01 to 2025-06-30,19110,9696,True,
-jul_aug,Jan-Jun to Jul-Aug,2025-01-01 to 2025-06-30,2025-07-01 to 2025-08-31,28806,9671,True,
-sep_oct,Jan-Aug to Sep-Oct,2025-01-01 to 2025-08-31,2025-09-01 to 2025-10-31,38477,9523,True,
-unseen_city,Unseen cities (Jan-Aug to Sep-Oct),2025-01-01 to 2025-08-31,2025-09-01 to 2025-10-31,28431,2516,False,"Bakersfield, Hartford, Memphis, New York, San Antonio, Toledo, Tulsa, Washington"
+may_jun,Jan-Apr to May-Jun,2025-01-01 to 2025-04-30,2025-05-01 to 2025-06-30,19110,9696,configuration,
+jul_aug,Jan-Jun to Jul-Aug,2025-01-01 to 2025-06-30,2025-07-01 to 2025-08-31,28806,9671,configuration,
+sep_oct,Jan-Aug to Sep-Oct,2025-01-01 to 2025-08-31,2025-09-01 to 2025-10-31,38477,9523,configuration,
+unseen_city,Unseen cities (Jan-Aug to Sep-Oct),2025-01-01 to 2025-08-31,2025-09-01 to 2025-10-31,28431,2516,no,"Bakersfield, Hartford, Memphis, New York, San Antonio, Toledo, Tulsa, Washington"
+oct_after_sep,Jan-Sep to Oct (report only),2025-01-01 to 2025-09-30,2025-10-01 to 2025-10-31,43147,4853,blend weight,
+oct_skip_sep,Jan-Aug to Oct (report only),2025-01-01 to 2025-08-31,2025-10-01 to 2025-10-31,38477,4853,no,

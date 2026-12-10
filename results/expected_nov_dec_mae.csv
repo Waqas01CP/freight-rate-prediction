@@ -1,3 +1,3 @@
 metric,lane and equipment seen 5+ times (MAE),lane and equipment seen 1-4 times (MAE),"lane and equipment never seen, both cities seen (MAE)",touches a city never seen (MAE),expected_nov_dec,forward_test_average
-MAE_all,96.7821,106.0136,96.9435,124.0102,103.2888,103.1649
-MAE_clean,42.8304,51.6669,55.8777,65.5557,49.0913,49.2672
+MAE_all,102.5522,109.6755,99.9018,98.5829,104.4672,107.638
+MAE_clean,48.7541,55.3315,58.7978,39.78,50.3037,53.8

@@ -1,0 +1,6 @@
+test,final_MAE,with_single_no_index_MAE,final_minus_other,ci_low,ci_high
+sep_oct,91.5634,93.4534,-1.89,-2.5656,-1.304
+oct_after_sep,94.6157,95.3865,-0.7708,-0.9809,-0.5747
+oct_skip_sep,94.2048,94.6594,-0.4546,-0.7048,-0.2362
+unseen_city,98.5829,100.7156,-2.1327,-3.0779,-1.2692
+three-test average,107.638,108.1678,-0.5298,-1.3846,0.3297

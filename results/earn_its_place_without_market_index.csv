@@ -1,2 +1,0 @@
-step,from,remove,average_MAE_with,average_MAE_without,cost_of_removing,ci_low,ci_high,measurably_useful,dropped
-1,linear_gbm | drop | no_trend+early_year_jan_feb,early_year,116.8718,131.8008,14.929,12.0925,17.6511,True,False

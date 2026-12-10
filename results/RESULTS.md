@@ -9,26 +9,39 @@ Terms used throughout:
 - **Forward tests**: train on earlier months, test on the two months after. **Avg** = the plain average over the three forward tests, which is what the choice rule uses.
 - **Diff** columns: a configuration's average MAE minus another's, with the 95% interval of a paired bootstrap that resamples whole days inside each test (2,000 rounds).
 
-## Final configuration
+## Final model
 
-- **ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180**
-- Inputs: average of [gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180: log distance, equipment, weight, weight missing flag, weight capped flag, pickup and delivery coordinates, day of week, market_index, market_index daily deviation (trailing 7 days), early-year marker (ramp), quarter-end marker (last 7 days), lane and city history, recency weighting (half-life 180 days)]; [gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180: log distance, equipment, weight, weight missing flag, weight capped flag, pickup and delivery coordinates, day of week, market_index, market_index daily deviation (trailing 7 days), early-year marker (ramp), quarter-end marker (last 7 days), quote_signal within-day, recency weighting (half-life 180 days)]; [gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180: log distance, equipment, weight, weight missing flag, weight capped flag, pickup and delivery coordinates, day of week, market_index, market_index daily deviation (trailing 7 days), early-year marker (ramp), quarter-end marker (last 7 days), recency weighting (half-life 180 days)]; [linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day: log distance, equipment, weight, weight missing flag, weight capped flag, pickup and delivery coordinates, day of week, pickup city, delivery city (linear part), market_index, market_index daily deviation (trailing 7 days), early-year marker (jan_feb), quarter-end marker (last 7 days), quote_signal within-day]; [linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day: log distance, equipment, weight, weight missing flag, weight capped flag, pickup and delivery coordinates, day of week, pickup city, delivery city (linear part), market_index, market_index daily deviation (trailing 7 days), early-year marker (jan_feb), quote_signal within-day]; [linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180: log distance, equipment, weight, weight missing flag, weight capped flag, pickup and delivery coordinates, day of week, pickup city, delivery city (linear part), market_index, market_index daily deviation (trailing 7 days), early-year marker (ramp), quarter-end marker (last 7 days), lane and city history, recency weighting (half-life 180 days)].
+- **A blend**: 0.25 x the index member + 0.75 x the no-index member (blend_weight_criterion.csv).
+- Index member, the choice rule's result (6 configurations averaged): gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180.
+- No-index member, the same rule with market_index's level excluded (4 configurations averaged): linear_gbm | drop | no_trend+early_year_jan_feb; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+early_year_ramp+quarter_end+quote_within_day.
 - Rule steps 1 to 3 chose gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; after each input earned its place: gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180.
-- Final training: 48,000 labelled loads, 677 with suspect prices, 47,323 used by the model.
+- Final training: 48,000 labelled loads, 677 with suspect prices, 47,323 used by each model.
 - 186 configurations in the pool: stage 1 50, stage 2 100, stage 4 8, stage 3 (run by the decision tables and by step 4) 28.
-- **The final score is optimistic.** It is the best of many configurations whose scores differ by less than the tests' noise, so part of its lead is luck that will not repeat on new data (the winner's curse). The expected Nov-Dec error below adjusts for the lane mix, not for this.
+- **The scores are optimistic.** The members were chosen as the best of many configurations whose scores differ by less than the tests' noise, and the blend weight was chosen on tests that share September and October data, so part of the lead is luck that will not repeat (see the leave-one-test-out table).
+
+### The final model on every test (final_model_metrics.csv)
+
+MAE, MAPE and RMSE on all rows and without suspect prices; bias = 100 x mean log(predicted / actual) without suspect prices; within 2% / 5% = share of rows without suspect prices predicted that closely; "100_minus_MAPE_clean" is 100 minus MAPE without suspect prices, an accuracy figure for reading only (Spotter's metric is unknown).
+
+| test | MAE_all | MAPE_pct_all | RMSE_all | MAE_clean | MAPE_pct_clean | RMSE_clean | MAPE_pct_suspect_rows | bias_pct | within_2pct | within_5pct | 100_minus_MAPE_clean |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| may_jun | 134.51 | 5.43 | 641.39 | 81.12 | 3.22 | 111.31 | 174.21 | -3.20 | 29.97 | 81.62 | 96.78 |
+| jul_aug | 96.84 | 4.13 | 619.33 | 44.79 | 1.84 | 65.03 | 168.48 | 0.65 | 60.85 | 97.37 | 98.16 |
+| sep_oct | 91.56 | 4.06 | 628.54 | 35.49 | 1.52 | 51.62 | 169.28 | -0.04 | 70.84 | 99.03 | 98.48 |
+| oct_after_sep | 94.62 | 4.47 | 645.35 | 33.93 | 1.47 | 49.65 | 183.28 | -0.12 | 73.27 | 98.99 | 98.53 |
+| oct_skip_sep | 94.20 | 4.44 | 645.45 | 33.53 | 1.45 | 48.54 | 182.81 | -0.33 | 73.41 | 99.25 | 98.55 |
+| unseen_city | 98.58 | 4.22 | 659.43 | 39.78 | 1.69 | 57.63 | 165.04 | -0.10 | 65.72 | 97.78 | 98.31 |
+| three-test average | 107.64 | 4.54 | 629.75 | 53.80 | 2.19 | 75.99 | 170.66 | -0.86 | 53.89 | 92.67 | 97.81 |
 
 ## Headline numbers
 
 |  | configuration | May-Jun MAE | Jul-Aug MAE | Sep-Oct MAE | Average MAE | Average MAE (no suspect) | Average MAPE % (no suspect) | Unseen cities MAE | Unseen cities MAE (no suspect) |
 |---|---|---|---|---|---|---|---|---|---|
-| final | average of 6 contenders (ensemble.csv) | 105.26 | 90.33 | 113.91 | 103.16 | 49.27 | 2.08 | 124.01 | 65.56 |
+| final | blend, weight 0.25 on the index member | 134.51 | 96.84 | 91.56 | 107.64 | 53.80 | 2.19 | 98.58 | 39.78 |
+| index member (the rule's result) | average of 6 configurations (ensemble.csv) | 105.26 | 90.33 | 113.91 | 103.16 | 49.27 | 2.08 | 124.01 | 65.56 |
+| no-index member (rule without market_index level) | average of 4 configurations (ensemble.csv) | 146.14 | 106.67 | 94.96 | 115.92 | 62.20 | 2.52 | 102.33 | 43.60 |
 | baseline | baseline | drop | no_trend | 206.26 | 138.63 | 135.77 | 160.22 | 107.04 | 4.47 | 141.13 | 82.75 |
 | best with a time trend | gbm | drop | trend+market_index | 114.02 | 159.11 | 112.80 | 128.64 | 75.09 | 3.16 | 125.62 | 67.24 |
-| Brief 2 choice (raw quote_signal) | gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end | 121.48 | 113.34 | 90.47 | 108.43 | 54.68 | 2.31 | 96.28 | 37.42 |
-| Brief 1 choice | linear_gbm | drop | no_trend | 194.25 | 103.26 | 97.90 | 131.80 | 78.25 | 3.19 | 104.97 | 46.16 |
-| single configuration (step 4) | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180 | 112.39 | 92.73 | 111.86 | 105.66 | 51.78 | 2.20 | 124.95 | 66.50 |
-| without market_index level (same rule) | linear_gbm | drop | no_trend+early_year_jan_feb | 144.85 | 108.00 | 97.77 | 116.87 | 63.15 | 2.59 | 105.17 | 46.42 |
 
 ## Expected Nov-Dec error, re-weighted to its mix of lanes
 
@@ -40,38 +53,42 @@ Each test row is put in one of four groups by how often its lane and equipment, 
 | jul_aug | 34.70 | 55.07 | 10.23 | 0.00 |
 | sep_oct | 47.91 | 46.04 | 6.06 | 0.00 |
 | unseen_city | 0.00 | 0.00 | 0.00 | 100.00 |
+| oct_after_sep | 52.40 | 42.80 | 4.80 | 0.00 |
+| oct_skip_sep | 47.74 | 46.28 | 5.98 | 0.00 |
 | Nov-Dec against all labelled | 49.71 | 34.86 | 3.38 | 12.06 |
 
 MAE of the final configuration by group and test (error_by_lane_mix.csv):
 
 | test | lane_mix | rows | MAE_all | MAE_clean |
 |---|---|---|---|---|
-| may_jun | lane and equipment seen 5+ times | 1,735 | 79.93 | 41.68 |
-| may_jun | lane and equipment seen 1-4 times | 6,222 | 111.46 | 52.42 |
-| may_jun | lane and equipment never seen, both cities seen | 1,739 | 108.31 | 58.20 |
-| jul_aug | lane and equipment seen 5+ times | 3,356 | 102.35 | 34.36 |
-| jul_aug | lane and equipment seen 1-4 times | 5,326 | 86.12 | 39.72 |
-| jul_aug | lane and equipment never seen, both cities seen | 989 | 72.26 | 42.52 |
-| sep_oct | lane and equipment seen 5+ times | 4,562 | 108.07 | 52.45 |
-| sep_oct | lane and equipment seen 1-4 times | 4,384 | 120.46 | 62.86 |
-| sep_oct | lane and equipment never seen, both cities seen | 577 | 110.26 | 66.91 |
-| unseen_city | touches a city never seen | 2,516 | 124.01 | 65.56 |
+| may_jun | lane and equipment seen 5+ times | 1,735 | 109.90 | 72.00 |
+| may_jun | lane and equipment seen 1-4 times | 6,222 | 140.83 | 82.12 |
+| may_jun | lane and equipment never seen, both cities seen | 1,739 | 136.48 | 86.63 |
+| jul_aug | lane and equipment seen 5+ times | 3,356 | 109.59 | 41.87 |
+| jul_aug | lane and equipment seen 1-4 times | 5,326 | 92.19 | 45.88 |
+| jul_aug | lane and equipment never seen, both cities seen | 989 | 78.61 | 48.89 |
+| sep_oct | lane and equipment seen 5+ times | 4,562 | 88.17 | 32.40 |
+| sep_oct | lane and equipment seen 1-4 times | 4,384 | 96.01 | 38.00 |
+| sep_oct | lane and equipment never seen, both cities seen | 577 | 84.62 | 40.88 |
+| unseen_city | touches a city never seen | 2,516 | 98.58 | 39.78 |
 
 Expected Nov-Dec MAE = sum over groups of (Nov-Dec share x the group's MAE), where a group's MAE is the plain mean over the forward tests that contain it; "touches a city never seen" occurs only in the unseen-city test, so its MAE comes from there. "forward_test_average" is the same model's plain average over the three forward tests, for comparison (expected_nov_dec_mae.csv):
 
 | metric | lane and equipment seen 5+ times (MAE) | lane and equipment seen 1-4 times (MAE) | lane and equipment never seen, both cities seen (MAE) | touches a city never seen (MAE) | expected_nov_dec | forward_test_average |
 |---|---|---|---|---|---|---|
-| MAE_all | 96.78 | 106.01 | 96.94 | 124.01 | 103.29 | 103.16 |
-| MAE_clean | 42.83 | 51.67 | 55.88 | 65.56 | 49.09 | 49.27 |
+| MAE_all | 102.55 | 109.68 | 99.90 | 98.58 | 104.47 | 107.64 |
+| MAE_clean | 48.75 | 55.33 | 58.80 | 39.78 | 50.30 | 53.80 |
 
 ## Tests
 
 | test | description | train_period | test_period | train_rows | test_rows | used_to_choose | held_out_cities |
 |---|---|---|---|---|---|---|---|
-| may_jun | Jan-Apr to May-Jun | 2025-01-01 to 2025-04-30 | 2025-05-01 to 2025-06-30 | 19,110 | 9,696 | yes |  |
-| jul_aug | Jan-Jun to Jul-Aug | 2025-01-01 to 2025-06-30 | 2025-07-01 to 2025-08-31 | 28,806 | 9,671 | yes |  |
-| sep_oct | Jan-Aug to Sep-Oct | 2025-01-01 to 2025-08-31 | 2025-09-01 to 2025-10-31 | 38,477 | 9,523 | yes |  |
-| unseen_city | Unseen cities (Jan-Aug to Sep-Oct) | 2025-01-01 to 2025-08-31 | 2025-09-01 to 2025-10-31 | 28,431 | 2,516 |  | Bakersfield, Hartford, Memphis, New York, San Antonio, Toledo, Tulsa, Washington |
+| may_jun | Jan-Apr to May-Jun | 2025-01-01 to 2025-04-30 | 2025-05-01 to 2025-06-30 | 19,110 | 9,696 | configuration |  |
+| jul_aug | Jan-Jun to Jul-Aug | 2025-01-01 to 2025-06-30 | 2025-07-01 to 2025-08-31 | 28,806 | 9,671 | configuration |  |
+| sep_oct | Jan-Aug to Sep-Oct | 2025-01-01 to 2025-08-31 | 2025-09-01 to 2025-10-31 | 38,477 | 9,523 | configuration |  |
+| unseen_city | Unseen cities (Jan-Aug to Sep-Oct) | 2025-01-01 to 2025-08-31 | 2025-09-01 to 2025-10-31 | 28,431 | 2,516 | no | Bakersfield, Hartford, Memphis, New York, San Antonio, Toledo, Tulsa, Washington |
+| oct_after_sep | Jan-Sep to Oct (report only) | 2025-01-01 to 2025-09-30 | 2025-10-01 to 2025-10-31 | 43,147 | 4,853 | blend weight |  |
+| oct_skip_sep | Jan-Aug to Oct (report only) | 2025-01-01 to 2025-08-31 | 2025-10-01 to 2025-10-31 | 38,477 | 4,853 | no |  |
 
 Held-out cities in the unseen-city test (seed 42): Bakersfield, Hartford, Memphis, New York, San Antonio, Toledo, Tulsa, Washington. Everything a model learns (repair values, lane medians, suspect-price references, history encodings, scalers, encodings, weights) is fitted on the training part of each test only.
 
@@ -82,7 +99,8 @@ Held-out cities in the unseen-city test (seed 42): Bakersfield, Hartford, Memphi
 3. **Close means simpler.** Two configurations are close when the 95% interval of the difference in their average MAE contains zero. The contenders are the leader and every eligible configuration close to it; a contender that another contender beats (interval entirely above zero) is out. The simplest remaining contender wins: model first (baseline, linear, gbm, linear_gbm), then fewer optional inputs, then treatment (keep, drop, robust), then lower average MAE.
 4. **Each input earns its place.** Each optional input of the winner is removed in turn, the others held. If removing one does not measurably worsen the average (interval contains zero), the one whose removal costs least is dropped, and the step repeats until every remaining input is measurably useful.
 5. **Averaging.** The average of the contenders' predictions counts as one more configuration, more complex than any single one; it replaces the result of step 4 only if it measurably beats it.
-6. The unseen-city test is reported and never used to choose. Steps 1 to 4 repeat until no new configuration is run.
+6. **Blend.** The result of steps 1 to 5 (the index member) is blended with the result of the same rule with market_index's level excluded (the no-index member), at a weight fixed by a criterion stated in advance (see Step 6 below).
+7. The unseen-city test and the two October checks are reported and never used to choose (except that the Jan-Sep to Oct check is one of the two tests the blend weight criterion uses). Steps 1 to 4 repeat until no new configuration is run.
 
 Top 15 of 186 by average MAE (all of them in selection.csv):
 
@@ -119,7 +137,7 @@ Top 15 of 186 by average MAE (all of them in selection.csv):
 | rule | configuration | members | may_jun_MAE | jul_aug_MAE | sep_oct_MAE | unseen_city_MAE | average_MAE | average_MAE_clean | single_choice | single_average_MAE | single_minus_ensemble | ci_low | ci_high | ensemble_adopted |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | rule | ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 | 6 | 105.26 | 90.33 | 113.91 | 124.01 | 103.16 | 49.27 | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180 | 105.66 | 2.50 | 1.94 | 3.05 | yes |
-| market_index level also excluded | ensemble | 4 members | linear_gbm | drop | no_trend+early_year_jan_feb; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+early_year_ramp+quarter_end+quote_within_day | 4 | 146.14 | 106.67 | 94.96 | 102.33 | 115.92 | 62.20 | linear_gbm | drop | no_trend+early_year_jan_feb | 116.87 | 0.95 | -0.24 | 2.12 |  |
+| market_index level excluded (no-index member of the blend) | ensemble | 4 members | linear_gbm | drop | no_trend+early_year_jan_feb; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+early_year_ramp+quarter_end+quote_within_day | 4 | 146.14 | 106.67 | 94.96 | 102.33 | 115.92 | 62.20 | linear_gbm | drop | no_trend+early_year_jan_feb | 116.87 |  |  |  |  |
 
 ### How well choosing on two tests transfers to the third (selection_leave_one_test_out.csv)
 
@@ -131,19 +149,103 @@ For each forward test held out, the eligible configuration with the lowest avera
 | jul_aug | may_jun + sep_oct | linear_gbm | drop | trend+market_index | 101.03 | 120.29 | 206.67 | 118 | 126 | 92.02 | 104.41 |
 | sep_oct | may_jun + jul_aug | linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day | 98.61 | 107.60 | 119.49 | 70 | 126 | 93.33 | 117.51 |
 
-## The same rule without market_index's level
+## Step 6: the blend
 
-market_index's level is the input the shift check finds most different in Nov-Dec, and the forward test whose market_index level is closest to Nov-Dec's (Sep-Oct) is the one where models using it do worst. For that reason the same rule is also run with market_index's level excluded, as raw quote_signal is. This is evidence for a decision, not the submission. Inputs earning their place (earn_its_place_without_market_index.csv):
+Why: the rule's result (index member) relies on market_index's level, the input whose behaviour differs most in Nov-Dec (shift check below). On the tests whose index level is closest to Nov-Dec's (Sep-Oct and Jan-Sep to Oct) it predicts too low, and the no-index member slightly too high. The weight on the index member was fixed by a criterion stated before any blend was evaluated: 0.5, unless another weight of 0, 0.25, 0.75 or 1 is measurably better than 0.5 on both Sep-Oct and Jan-Sep to Oct (interval of the MAE difference entirely below zero); if several qualify, the lowest mean MAE on those two tests. Evidence (blend_weight_criterion.csv):
 
-| step | from | remove | average_MAE_with | average_MAE_without | cost_of_removing | ci_low | ci_high | measurably_useful | dropped |
-|---|---|---|---|---|---|---|---|---|---|
-| 1 | linear_gbm | drop | no_trend+early_year_jan_feb | early_year | 116.87 | 131.80 | 14.93 | 12.09 | 17.65 | yes |  |
+| weight_on_index | test | MAE_all | minus_weight_0.5 | ci_low | ci_high | measurably_better_than_0.5 | chosen |
+|---|---|---|---|---|---|---|---|
+| 0.00 | sep_oct | 94.96 | 1.03 | -1.74 | 4.07 |  |  |
+| 0.00 | oct_after_sep | 95.41 | -0.78 | -2.46 | 1.28 |  |  |
+| 0.25 | sep_oct | 91.56 | -2.37 | -3.82 | -0.71 | yes | yes |
+| 0.25 | oct_after_sep | 94.62 | -1.57 | -2.50 | -0.44 | yes | yes |
+| 0.50 | sep_oct | 93.93 | 0.00 | 0.00 | 0.00 |  |  |
+| 0.50 | oct_after_sep | 96.19 | 0.00 | 0.00 | 0.00 |  |  |
+| 0.75 | sep_oct | 101.78 | 7.84 | 6.31 | 9.21 |  |  |
+| 0.75 | oct_after_sep | 99.96 | 3.77 | 2.45 | 4.91 |  |  |
+| 1.00 | sep_oct | 113.91 | 19.98 | 17.19 | 22.47 |  |  |
+| 1.00 | oct_after_sep | 105.49 | 9.30 | 6.58 | 11.69 |  |  |
 
-Its validation predictions against the submitted ones, in % (alternative_without_market_index_vs_final.csv):
+The cost, on the three-test average (blend_by_weight_three_test_average.csv; "minus" columns are the blend minus each member, with intervals):
 
-| configuration | median_signed_difference_pct | mean_signed_difference_pct | median_absolute_difference_pct | p95_absolute_difference_pct | max_absolute_difference_pct |
+| weight_on_index | average_MAE_all | average_MAE_clean | average_MAPE_pct_clean | average_RMSE_all | average_bias_pct | minus_no_index | ci_low_vs_no_index | ci_high_vs_no_index | minus_index | ci_low_vs_index | ci_high_vs_index |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.00 | 115.92 | 62.20 | 2.52 | 630.91 | -0.69 | 0.00 | 0.00 | 0.00 | 12.76 | 10.47 | 15.08 |
+| 0.25 | 107.64 | 53.80 | 2.19 | 629.75 | -0.86 | -8.29 | -9.02 | -7.58 | 4.47 | 2.70 | 6.28 |
+| 0.50 | 102.54 | 48.63 | 2.00 | 629.17 | -1.04 | -13.39 | -14.79 | -12.08 | -0.63 | -1.93 | 0.62 |
+| 0.75 | 101.08 | 47.15 | 1.97 | 629.16 | -1.23 | -14.84 | -16.77 | -12.97 | -2.09 | -2.79 | -1.43 |
+| 1.00 | 103.16 | 49.27 | 2.08 | 629.72 | -1.41 | -12.76 | -15.08 | -10.47 | 0.00 | 0.00 | 0.00 |
+
+Each weight on each test (blend_by_weight.csv has every metric):
+
+| weight_on_index | test | MAE_all | MAE_clean | MAPE_pct_clean | RMSE_all | bias_pct | within_2pct | within_5pct | minus_no_index | ci_low_vs_no_index | ci_high_vs_no_index | minus_index | ci_low_vs_index | ci_high_vs_index |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.00 | may_jun | 146.14 | 92.87 | 3.67 | 644.88 | -3.71 | 22.61 | 74.37 | 0.00 | 0.00 | 0.00 | 40.88 | 37.05 | 44.67 |
+| 0.00 | jul_aug | 106.67 | 54.78 | 2.23 | 620.16 | 0.96 | 50.64 | 94.33 | 0.00 | 0.00 | 0.00 | 16.33 | 13.49 | 19.32 |
+| 0.00 | sep_oct | 94.96 | 38.96 | 1.65 | 627.71 | 0.68 | 67.62 | 98.05 | 0.00 | 0.00 | 0.00 | -18.94 | -23.85 | -13.28 |
+| 0.00 | oct_after_sep | 95.41 | 34.76 | 1.49 | 644.64 | 0.30 | 73.35 | 98.62 | 0.00 | 0.00 | 0.00 | -10.08 | -13.97 | -5.34 |
+| 0.00 | oct_skip_sep | 95.58 | 34.95 | 1.49 | 644.35 | 0.37 | 73.14 | 98.47 | 0.00 | 0.00 | 0.00 | -25.01 | -30.96 | -18.22 |
+| 0.00 | unseen_city | 102.33 | 43.60 | 1.81 | 658.52 | 0.66 | 63.18 | 97.05 | 0.00 | 0.00 | 0.00 | -21.68 | -27.50 | -15.31 |
+| 0.25 | may_jun | 134.51 | 81.12 | 3.22 | 641.39 | -3.20 | 29.97 | 81.62 | -11.63 | -12.43 | -10.81 | 29.26 | 26.20 | 32.29 |
+| 0.25 | jul_aug | 96.84 | 44.79 | 1.84 | 619.33 | 0.65 | 60.85 | 97.37 | -9.83 | -11.24 | -8.33 | 6.51 | 4.58 | 8.64 |
+| 0.25 | sep_oct | 91.56 | 35.49 | 1.52 | 628.54 | -0.04 | 70.84 | 99.03 | -3.40 | -4.89 | -2.05 | -22.34 | -26.09 | -18.10 |
+| 0.25 | oct_after_sep | 94.62 | 33.93 | 1.47 | 645.35 | -0.12 | 73.27 | 98.99 | -0.80 | -1.80 | 0.03 | -10.87 | -14.20 | -7.04 |
+| 0.25 | oct_skip_sep | 94.20 | 33.53 | 1.45 | 645.45 | -0.33 | 73.41 | 99.25 | -1.38 | -3.66 | 0.43 | -26.39 | -30.65 | -21.59 |
+| 0.25 | unseen_city | 98.58 | 39.78 | 1.69 | 659.43 | -0.10 | 65.72 | 97.78 | -3.74 | -5.33 | -2.25 | -25.43 | -30.35 | -20.16 |
+| 0.50 | may_jun | 123.50 | 69.98 | 2.80 | 638.29 | -2.70 | 38.23 | 86.99 | -22.64 | -24.32 | -20.98 | 18.25 | 16.07 | 20.44 |
+| 0.50 | jul_aug | 90.18 | 38.03 | 1.60 | 619.09 | 0.33 | 68.06 | 98.70 | -16.48 | -18.88 | -13.90 | -0.15 | -1.65 | 1.45 |
+| 0.50 | sep_oct | 93.93 | 37.88 | 1.61 | 630.11 | -0.76 | 68.23 | 98.54 | -1.03 | -4.07 | 1.74 | -19.98 | -22.47 | -17.19 |
+| 0.50 | oct_after_sep | 96.19 | 35.52 | 1.55 | 646.33 | -0.54 | 70.21 | 98.97 | 0.78 | -1.28 | 2.46 | -9.30 | -11.69 | -6.58 |
+| 0.50 | oct_skip_sep | 98.45 | 37.83 | 1.64 | 647.22 | -1.03 | 67.15 | 98.91 | 2.87 | -1.63 | 6.45 | -22.14 | -24.68 | -19.41 |
+| 0.50 | unseen_city | 101.74 | 42.97 | 1.81 | 661.25 | -0.86 | 63.02 | 96.97 | -0.59 | -3.92 | 2.39 | -22.27 | -25.55 | -18.86 |
+| 0.75 | may_jun | 113.55 | 59.92 | 2.43 | 635.61 | -2.20 | 47.55 | 91.10 | -32.59 | -35.22 | -29.93 | 8.30 | 7.11 | 9.48 |
+| 0.75 | jul_aug | 87.91 | 35.70 | 1.55 | 619.43 | 0.01 | 70.28 | 98.76 | -18.76 | -21.62 | -15.79 | -2.43 | -3.46 | -1.39 |
+| 0.75 | sep_oct | 101.78 | 45.82 | 1.92 | 632.43 | -1.49 | 58.38 | 96.89 | 6.81 | 2.17 | 10.81 | -12.13 | -13.33 | -10.86 |
+| 0.75 | oct_after_sep | 99.96 | 39.34 | 1.71 | 647.56 | -0.97 | 64.84 | 98.32 | 4.55 | 1.25 | 7.26 | -5.53 | -6.80 | -4.10 |
+| 0.75 | oct_skip_sep | 107.72 | 47.23 | 2.03 | 649.65 | -1.73 | 54.12 | 97.19 | 12.14 | 5.98 | 17.25 | -12.87 | -13.99 | -11.72 |
+| 0.75 | unseen_city | 110.83 | 52.19 | 2.15 | 663.99 | -1.63 | 53.53 | 94.19 | 8.51 | 3.56 | 13.03 | -13.18 | -14.72 | -11.59 |
+| 1.00 | may_jun | 105.26 | 51.54 | 2.13 | 633.33 | -1.71 | 55.44 | 93.72 | -40.88 | -44.67 | -37.05 | 0.00 | 0.00 | 0.00 |
+| 1.00 | jul_aug | 90.33 | 38.15 | 1.69 | 620.35 | -0.31 | 65.71 | 97.84 | -16.33 | -19.32 | -13.49 | 0.00 | 0.00 | 0.00 |
+| 1.00 | sep_oct | 113.91 | 58.12 | 2.41 | 635.49 | -2.22 | 44.46 | 93.52 | 18.94 | 13.28 | 23.85 | 0.00 | 0.00 | 0.00 |
+| 1.00 | oct_after_sep | 105.49 | 44.96 | 1.94 | 649.05 | -1.39 | 57.07 | 97.40 | 10.08 | 5.34 | 13.97 | 0.00 | 0.00 | 0.00 |
+| 1.00 | oct_skip_sep | 120.59 | 60.30 | 2.56 | 652.74 | -2.44 | 38.42 | 93.65 | 25.01 | 18.22 | 30.96 | 0.00 | 0.00 | 0.00 |
+| 1.00 | unseen_city | 124.01 | 65.56 | 2.66 | 667.61 | -2.41 | 40.13 | 88.94 | 21.68 | 15.31 | 27.50 | 0.00 | 0.00 | 0.00 |
+
+Weight curve, report only (blend_weight_curve.csv, figures/blend_weight_curve.png): MAE on all rows at every weight from 0 to 1 in steps of 0.05, and each weight minus the chosen one on the October-like tests:
+
+| weight_on_index | may_jun_MAE | jul_aug_MAE | sep_oct_MAE | oct_after_sep_MAE | oct_skip_sep_MAE | unseen_city_MAE | three_test_average_MAE | sep_oct_minus_chosen | sep_oct_ci_low | sep_oct_ci_high | oct_after_sep_minus_chosen | oct_after_sep_ci_low | oct_after_sep_ci_high | oct_skip_sep_minus_chosen | oct_skip_sep_ci_low | oct_skip_sep_ci_high | three_test_average_minus_chosen | three_test_average_ci_low | three_test_average_ci_high |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.00 | 146.14 | 106.67 | 94.96 | 95.41 | 95.58 | 102.33 | 115.92 | 3.40 | 2.05 | 4.89 | 0.80 | -0.03 | 1.80 | 1.38 | -0.43 | 3.66 | 8.29 | 7.58 | 9.02 |
+| 0.05 | 143.78 | 104.51 | 93.84 | 95.05 | 94.84 | 101.12 | 114.04 | 2.27 | 1.17 | 3.46 | 0.44 | -0.24 | 1.25 | 0.63 | -0.83 | 2.48 | 6.40 | 5.84 | 6.99 |
+| 0.10 | 141.43 | 102.44 | 92.93 | 94.81 | 94.33 | 100.15 | 112.27 | 1.37 | 0.52 | 2.27 | 0.19 | -0.32 | 0.81 | 0.13 | -0.98 | 1.53 | 4.63 | 4.21 | 5.07 |
+| 0.15 | 139.10 | 100.46 | 92.25 | 94.65 | 94.06 | 99.38 | 110.61 | 0.69 | 0.12 | 1.31 | 0.04 | -0.31 | 0.45 | -0.14 | -0.89 | 0.80 | 2.97 | 2.69 | 3.26 |
+| 0.20 | 136.80 | 98.60 | 91.79 | 94.58 | 94.03 | 98.85 | 109.06 | 0.23 | -0.05 | 0.54 | -0.03 | -0.20 | 0.18 | -0.18 | -0.56 | 0.29 | 1.43 | 1.29 | 1.57 |
+| 0.25 | 134.51 | 96.84 | 91.56 | 94.62 | 94.20 | 98.58 | 107.64 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| 0.30 | 132.25 | 95.20 | 91.56 | 94.73 | 94.59 | 98.55 | 106.34 | -0.00 | -0.32 | 0.28 | 0.11 | -0.10 | 0.29 | 0.38 | -0.10 | 0.77 | -1.30 | -1.44 | -1.17 |
+| 0.35 | 130.02 | 93.69 | 91.78 | 94.94 | 95.21 | 98.88 | 105.16 | 0.22 | -0.42 | 0.80 | 0.33 | -0.11 | 0.68 | 1.01 | 0.05 | 1.77 | -2.47 | -2.75 | -2.20 |
+| 0.40 | 127.81 | 92.35 | 92.26 | 95.26 | 96.06 | 99.53 | 104.14 | 0.70 | -0.28 | 1.58 | 0.65 | -0.01 | 1.18 | 1.86 | 0.44 | 3.00 | -3.50 | -3.91 | -3.10 |
+| 0.45 | 125.64 | 91.18 | 92.98 | 95.69 | 97.15 | 100.51 | 103.27 | 1.42 | 0.09 | 2.59 | 1.07 | 0.18 | 1.79 | 2.94 | 1.09 | 4.46 | -4.37 | -4.91 | -3.84 |
+| 0.50 | 123.50 | 90.18 | 93.93 | 96.19 | 98.45 | 101.74 | 102.54 | 2.37 | 0.71 | 3.82 | 1.57 | 0.44 | 2.50 | 4.25 | 1.97 | 6.14 | -5.10 | -5.77 | -4.45 |
+| 0.55 | 121.40 | 89.35 | 95.09 | 96.77 | 99.96 | 103.19 | 101.95 | 3.53 | 1.56 | 5.27 | 2.16 | 0.76 | 3.29 | 5.76 | 3.09 | 8.00 | -5.69 | -6.48 | -4.91 |
+| 0.60 | 119.35 | 88.69 | 96.47 | 97.45 | 101.67 | 104.85 | 101.50 | 4.91 | 2.62 | 6.90 | 2.83 | 1.18 | 4.20 | 7.47 | 4.43 | 10.03 | -6.14 | -7.04 | -5.23 |
+| 0.65 | 117.36 | 88.22 | 98.05 | 98.20 | 103.54 | 106.68 | 101.21 | 6.49 | 3.90 | 8.73 | 3.59 | 1.68 | 5.16 | 9.33 | 5.97 | 12.23 | -6.42 | -7.45 | -5.40 |
+| 0.70 | 115.43 | 87.97 | 99.82 | 99.05 | 105.54 | 108.67 | 101.07 | 8.26 | 5.37 | 10.77 | 4.43 | 2.24 | 6.23 | 11.34 | 7.62 | 14.52 | -6.57 | -7.69 | -5.43 |
+| 0.75 | 113.55 | 87.91 | 101.78 | 99.96 | 107.72 | 110.83 | 101.08 | 10.21 | 7.08 | 12.98 | 5.34 | 2.86 | 7.38 | 13.51 | 9.54 | 16.95 | -6.56 | -7.80 | -5.32 |
+| 0.80 | 111.75 | 88.03 | 103.90 | 100.95 | 110.06 | 113.15 | 101.23 | 12.34 | 8.94 | 15.35 | 6.33 | 3.57 | 8.61 | 15.85 | 11.62 | 19.53 | -6.41 | -7.77 | -5.07 |
+| 0.85 | 110.01 | 88.32 | 106.19 | 101.99 | 112.51 | 115.62 | 101.51 | 14.63 | 10.98 | 17.84 | 7.37 | 4.36 | 9.87 | 18.30 | 13.89 | 22.16 | -6.13 | -7.59 | -4.67 |
+| 0.90 | 108.34 | 88.80 | 108.63 | 103.10 | 115.09 | 118.29 | 101.92 | 17.06 | 13.20 | 20.48 | 8.48 | 5.21 | 11.23 | 20.89 | 16.27 | 24.89 | -5.72 | -7.29 | -4.14 |
+| 0.95 | 106.75 | 89.47 | 111.20 | 104.27 | 117.80 | 121.08 | 102.48 | 19.64 | 15.57 | 23.23 | 9.65 | 6.09 | 12.69 | 23.59 | 18.86 | 27.74 | -5.16 | -6.85 | -3.49 |
+| 1.00 | 105.26 | 90.33 | 113.91 | 105.49 | 120.59 | 124.01 | 103.16 | 22.34 | 18.10 | 26.09 | 10.87 | 7.04 | 14.20 | 26.39 | 21.59 | 30.65 | -4.47 | -6.28 | -2.70 |
+
+The no-index member is the average of the contenders of the rule without market_index's level. Inside the blend at the chosen weight, against using that rule's single winner instead (blend_no_index_member_check.csv):
+
+| test | final_MAE | with_single_no_index_MAE | final_minus_other | ci_low | ci_high |
 |---|---|---|---|---|---|
-| linear_gbm | drop | no_trend+early_year_jan_feb | 1.235 | 1.146 | 1.286 | 2.678 | 7.299 |
+| sep_oct | 91.56 | 93.45 | -1.89 | -2.57 | -1.30 |
+| oct_after_sep | 94.62 | 95.39 | -0.77 | -0.98 | -0.57 |
+| oct_skip_sep | 94.20 | 94.66 | -0.45 | -0.70 | -0.24 |
+| unseen_city | 98.58 | 100.72 | -2.13 | -3.08 | -1.27 |
+| three-test average | 107.64 | 108.17 | -0.53 | -1.38 | 0.33 |
 
 ## Models
 
@@ -389,95 +491,91 @@ The log error of rows without suspect prices split into a day-level part (the me
 
 | test | model | configuration | rows | log_error_std | day_level_std | within_day_std | day_level_share_of_variance_pct | mean_log_error_pct | MAE_clean | MAE_clean_with_perfect_daily_level |
 |---|---|---|---|---|---|---|---|---|---|---|
-| may_jun | final | ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 | 9,571 | 0.0214 | 0.0126 | 0.0173 | 34.6150 | -1.7069 | 51.5366 | 32.2422 |
+| may_jun | final | blend | weight 0.25 on index member | index: ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 || no-index: ensemble | 4 members | linear_gbm | drop | no_trend+early_year_jan_feb; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+early_year_ramp+quarter_end+quote_within_day | 9,571 | 0.0215 | 0.0135 | 0.0167 | 39.6878 | -3.2025 | 81.1151 | 31.7818 |
+| may_jun | index member (the rule's result) | ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 | 9,571 | 0.0214 | 0.0126 | 0.0173 | 34.6150 | -1.7069 | 51.5366 | 32.2422 |
+| may_jun | no-index member (rule without market_index level) | ensemble | 4 members | linear_gbm | drop | no_trend+early_year_jan_feb; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+early_year_ramp+quarter_end+quote_within_day | 9,571 | 0.0220 | 0.0140 | 0.0170 | 40.3552 | -3.7072 | 92.8720 | 32.4429 |
 | may_jun | baseline | baseline | drop | no_trend | 9,571 | 0.0465 | 0.0168 | 0.0433 | 13.0914 | -6.1133 | 153.7849 | 80.6364 |
 | may_jun | best with a time trend | gbm | drop | trend+market_index | 9,571 | 0.0274 | 0.0164 | 0.0219 | 35.8057 | -1.9284 | 60.3653 | 39.5321 |
-| may_jun | Brief 2 choice (raw quote_signal) | gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end | 9,571 | 0.0224 | 0.0089 | 0.0206 | 15.7133 | -2.5831 | 68.0103 | 37.1439 |
-| may_jun | Brief 1 choice | linear_gbm | drop | no_trend | 9,571 | 0.0248 | 0.0155 | 0.0195 | 38.6769 | -5.8659 | 141.5755 | 37.6250 |
-| may_jun | single configuration (step 4) | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180 | 9,571 | 0.0251 | 0.0134 | 0.0212 | 28.3779 | -1.9086 | 58.7498 | 38.4636 |
-| may_jun | without market_index level (same rule) | linear_gbm | drop | no_trend+early_year_jan_feb | 9,571 | 0.0244 | 0.0155 | 0.0188 | 40.5747 | -3.6322 | 91.5463 | 36.2059 |
-| jul_aug | final | ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 | 9,538 | 0.0213 | 0.0099 | 0.0188 | 21.6998 | -0.3123 | 38.1452 | 33.8719 |
+| jul_aug | final | blend | weight 0.25 on index member | index: ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 || no-index: ensemble | 4 members | linear_gbm | drop | no_trend+early_year_jan_feb; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+early_year_ramp+quarter_end+quote_within_day | 9,538 | 0.0218 | 0.0125 | 0.0179 | 32.6820 | 0.6461 | 44.7941 | 32.8709 |
+| jul_aug | index member (the rule's result) | ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 | 9,538 | 0.0213 | 0.0099 | 0.0188 | 21.6998 | -0.3123 | 38.1452 | 33.8719 |
+| jul_aug | no-index member (rule without market_index level) | ensemble | 4 members | linear_gbm | drop | no_trend+early_year_jan_feb; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+early_year_ramp+quarter_end+quote_within_day | 9,538 | 0.0252 | 0.0175 | 0.0181 | 48.3278 | 0.9560 | 54.7773 | 33.3661 |
 | jul_aug | baseline | baseline | drop | no_trend | 9,538 | 0.0463 | 0.0207 | 0.0414 | 20.0666 | -0.9238 | 87.0538 | 75.4217 |
 | jul_aug | best with a time trend | gbm | drop | trend+market_index | 9,538 | 0.0284 | 0.0065 | 0.0276 | 5.3246 | 4.3310 | 107.9079 | 50.5559 |
-| jul_aug | Brief 2 choice (raw quote_signal) | gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end | 9,538 | 0.0363 | 0.0109 | 0.0346 | 8.9955 | 0.3484 | 61.6297 | 53.5808 |
-| jul_aug | Brief 1 choice | linear_gbm | drop | no_trend | 9,538 | 0.0256 | 0.0176 | 0.0186 | 47.1150 | -0.7476 | 51.2982 | 34.9408 |
-| jul_aug | single configuration (step 4) | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180 | 9,538 | 0.0230 | 0.0094 | 0.0211 | 16.4673 | -0.0334 | 40.5497 | 36.6425 |
-| jul_aug | without market_index level (same rule) | linear_gbm | drop | no_trend+early_year_jan_feb | 9,538 | 0.0250 | 0.0175 | 0.0178 | 49.0774 | 1.3201 | 56.1199 | 33.1566 |
-| sep_oct | final | ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 | 9,379 | 0.0193 | 0.0075 | 0.0178 | 15.0506 | -2.2238 | 58.1247 | 31.9479 |
+| sep_oct | final | blend | weight 0.25 on index member | index: ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 || no-index: ensemble | 4 members | linear_gbm | drop | no_trend+early_year_jan_feb; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+early_year_ramp+quarter_end+quote_within_day | 9,379 | 0.0192 | 0.0072 | 0.0178 | 13.9309 | -0.0360 | 35.4926 | 32.7391 |
+| sep_oct | index member (the rule's result) | ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 | 9,379 | 0.0193 | 0.0075 | 0.0178 | 15.0506 | -2.2238 | 58.1247 | 31.9479 |
+| sep_oct | no-index member (rule without market_index level) | ensemble | 4 members | linear_gbm | drop | no_trend+early_year_jan_feb; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+early_year_ramp+quarter_end+quote_within_day | 9,379 | 0.0196 | 0.0074 | 0.0181 | 14.3584 | 0.6818 | 38.9642 | 33.5256 |
 | sep_oct | baseline | baseline | drop | no_trend | 9,379 | 0.0420 | 0.0118 | 0.0403 | 7.8763 | -1.0135 | 80.2796 | 74.9920 |
 | sep_oct | best with a time trend | gbm | drop | trend+market_index | 9,379 | 0.0235 | 0.0098 | 0.0213 | 17.4392 | -1.9883 | 57.0035 | 37.0907 |
-| sep_oct | Brief 2 choice (raw quote_signal) | gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end | 9,379 | 0.0191 | 0.0060 | 0.0182 | 9.9115 | 0.5718 | 34.4027 | 30.5504 |
-| sep_oct | Brief 1 choice | linear_gbm | drop | no_trend | 9,379 | 0.0217 | 0.0092 | 0.0197 | 17.8702 | -0.7822 | 41.8760 | 36.3892 |
-| sep_oct | single configuration (step 4) | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180 | 9,379 | 0.0217 | 0.0071 | 0.0205 | 10.6199 | -2.0066 | 56.0376 | 35.8271 |
-| sep_oct | without market_index level (same rule) | linear_gbm | drop | no_trend+early_year_jan_feb | 9,379 | 0.0213 | 0.0092 | 0.0192 | 18.7740 | 0.6543 | 41.7882 | 35.3417 |
-| unseen_city | final | ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 | 2,477 | 0.0224 | 0.0088 | 0.0206 | 15.3203 | -2.4089 | 65.5557 | 36.4762 |
+| unseen_city | final | blend | weight 0.25 on index member | index: ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 || no-index: ensemble | 4 members | linear_gbm | drop | no_trend+early_year_jan_feb; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+early_year_ramp+quarter_end+quote_within_day | 2,477 | 0.0212 | 0.0078 | 0.0198 | 13.4562 | -0.0999 | 39.7800 | 37.1249 |
+| unseen_city | index member (the rule's result) | ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 | 2,477 | 0.0224 | 0.0088 | 0.0206 | 15.3203 | -2.4089 | 65.5557 | 36.4762 |
+| unseen_city | no-index member (rule without market_index level) | ensemble | 4 members | linear_gbm | drop | no_trend+early_year_jan_feb; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+early_year_ramp+quarter_end+quote_within_day | 2,477 | 0.0216 | 0.0079 | 0.0201 | 13.4155 | 0.6566 | 43.6011 | 38.0005 |
 | unseen_city | baseline | baseline | drop | no_trend | 2,477 | 0.0473 | 0.0132 | 0.0454 | 7.8504 | -0.6925 | 82.7544 | 78.0697 |
 | unseen_city | best with a time trend | gbm | drop | trend+market_index | 2,477 | 0.0274 | 0.0113 | 0.0250 | 16.9830 | -2.3171 | 67.2388 | 42.0218 |
-| unseen_city | Brief 2 choice (raw quote_signal) | gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end | 2,477 | 0.0234 | 0.0078 | 0.0221 | 11.0721 | 0.3479 | 37.4199 | 34.6435 |
-| unseen_city | Brief 1 choice | linear_gbm | drop | no_trend | 2,477 | 0.0234 | 0.0094 | 0.0214 | 16.1143 | -0.8539 | 46.1574 | 40.5415 |
-| unseen_city | single configuration (step 4) | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180 | 2,477 | 0.0260 | 0.0091 | 0.0243 | 12.2661 | -2.3542 | 66.5008 | 39.9805 |
-| unseen_city | without market_index level (same rule) | linear_gbm | drop | no_trend+early_year_jan_feb | 2,477 | 0.0230 | 0.0095 | 0.0210 | 16.8610 | 0.5925 | 46.4188 | 39.8414 |
+| oct_after_sep | final | blend | weight 0.25 on index member | index: ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 || no-index: ensemble | 4 members | linear_gbm | drop | no_trend+early_year_jan_feb; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+early_year_ramp+quarter_end+quote_within_day | 4,773 | 0.0187 | 0.0069 | 0.0174 | 13.3985 | -0.1188 | 33.9340 | 31.4276 |
+| oct_after_sep | index member (the rule's result) | ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 | 4,773 | 0.0196 | 0.0075 | 0.0180 | 14.8937 | -1.3933 | 44.9558 | 31.7580 |
+| oct_after_sep | no-index member (rule without market_index level) | ensemble | 4 members | linear_gbm | drop | no_trend+early_year_jan_feb; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+early_year_ramp+quarter_end+quote_within_day | 4,773 | 0.0189 | 0.0069 | 0.0176 | 13.3370 | 0.3017 | 34.7559 | 31.7221 |
+| oct_after_sep | baseline | baseline | drop | no_trend | 4,773 | 0.0401 | 0.0097 | 0.0390 | 5.7800 | -1.0920 | 77.2088 | 72.2078 |
+| oct_after_sep | best with a time trend | gbm | drop | trend+market_index | 4,773 | 0.0270 | 0.0070 | 0.0261 | 6.6467 | 1.9974 | 59.7290 | 45.6958 |
+| oct_skip_sep | final | blend | weight 0.25 on index member | index: ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 || no-index: ensemble | 4 members | linear_gbm | drop | no_trend+early_year_jan_feb; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+early_year_ramp+quarter_end+quote_within_day | 4,773 | 0.0181 | 0.0060 | 0.0171 | 11.0351 | -0.3252 | 33.5287 | 30.9520 |
+| oct_skip_sep | index member (the rule's result) | ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 | 4,773 | 0.0181 | 0.0052 | 0.0173 | 8.3908 | -2.4446 | 60.3031 | 30.4731 |
+| oct_skip_sep | no-index member (rule without market_index level) | ensemble | 4 members | linear_gbm | drop | no_trend+early_year_jan_feb; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end; linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+early_year_ramp+quarter_end+quote_within_day | 4,773 | 0.0187 | 0.0069 | 0.0174 | 13.7018 | 0.3704 | 34.9459 | 31.6045 |
+| oct_skip_sep | baseline | baseline | drop | no_trend | 4,773 | 0.0407 | 0.0099 | 0.0395 | 5.9500 | -1.1609 | 78.4163 | 72.9391 |
+| oct_skip_sep | best with a time trend | gbm | drop | trend+market_index | 4,773 | 0.0205 | 0.0044 | 0.0201 | 4.5583 | -1.8593 | 52.0519 | 33.7843 |
 
 ## Error by test month
 
 | test | month | model | MAE_all | MAE_clean | mean_signed_error_pct_clean |
 |---|---|---|---|---|---|
-| may_jun | 2025-05 | final | 79.10 | 33.73 | -0.66 |
-| may_jun | 2025-06 | final | 132.12 | 69.84 | -2.70 |
+| may_jun | 2025-05 | final | 98.41 | 53.34 | -2.00 |
+| may_jun | 2025-06 | final | 171.60 | 109.66 | -4.29 |
+| may_jun | 2025-05 | index member (the rule's result) | 79.10 | 33.73 | -0.66 |
+| may_jun | 2025-06 | index member (the rule's result) | 132.12 | 69.84 | -2.70 |
+| may_jun | 2025-05 | no-index member (rule without market_index level) | 107.71 | 62.78 | -2.44 |
+| may_jun | 2025-06 | no-index member (rule without market_index level) | 185.62 | 123.80 | -4.82 |
 | may_jun | 2025-05 | baseline | 173.61 | 129.82 | -4.74 |
 | may_jun | 2025-06 | baseline | 239.80 | 178.42 | -6.95 |
 | may_jun | 2025-05 | best with a time trend | 82.97 | 37.62 | -0.61 |
 | may_jun | 2025-06 | best with a time trend | 145.91 | 83.75 | -3.17 |
-| may_jun | 2025-05 | Brief 2 choice (raw quote_signal) | 95.99 | 50.86 | -1.80 |
-| may_jun | 2025-06 | Brief 2 choice (raw quote_signal) | 147.67 | 85.64 | -3.27 |
-| may_jun | 2025-05 | Brief 1 choice | 155.63 | 111.43 | -4.50 |
-| may_jun | 2025-06 | Brief 1 choice | 233.92 | 172.56 | -6.87 |
-| may_jun | 2025-05 | single configuration (step 4) | 84.93 | 39.60 | -0.77 |
-| may_jun | 2025-06 | single configuration (step 4) | 140.60 | 78.43 | -2.98 |
-| may_jun | 2025-05 | without market_index level (same rule) | 107.45 | 62.48 | -2.34 |
-| may_jun | 2025-06 | without market_index level (same rule) | 183.27 | 121.42 | -4.77 |
-| jul_aug | 2025-07 | final | 91.53 | 37.36 | 0.25 |
-| jul_aug | 2025-08 | final | 89.10 | 38.96 | -0.85 |
+| jul_aug | 2025-07 | final | 93.26 | 39.17 | -0.25 |
+| jul_aug | 2025-08 | final | 100.52 | 50.60 | 1.62 |
+| jul_aug | 2025-07 | index member (the rule's result) | 91.53 | 37.36 | 0.25 |
+| jul_aug | 2025-08 | index member (the rule's result) | 89.10 | 38.96 | -0.85 |
+| jul_aug | 2025-07 | no-index member (rule without market_index level) | 98.25 | 44.24 | -0.41 |
+| jul_aug | 2025-08 | no-index member (rule without market_index level) | 115.35 | 65.66 | 2.44 |
 | jul_aug | 2025-07 | baseline | 148.67 | 95.20 | -2.32 |
 | jul_aug | 2025-08 | baseline | 128.26 | 78.63 | 0.74 |
 | jul_aug | 2025-07 | best with a time trend | 151.97 | 98.71 | 4.06 |
 | jul_aug | 2025-08 | best with a time trend | 166.48 | 117.41 | 4.89 |
-| jul_aug | 2025-07 | Brief 2 choice (raw quote_signal) | 92.76 | 38.67 | -0.39 |
-| jul_aug | 2025-08 | Brief 2 choice (raw quote_signal) | 134.58 | 85.35 | 1.24 |
-| jul_aug | 2025-07 | Brief 1 choice | 118.85 | 65.08 | -2.11 |
-| jul_aug | 2025-08 | Brief 1 choice | 87.16 | 37.06 | 0.73 |
-| jul_aug | 2025-07 | single configuration (step 4) | 96.26 | 42.10 | 0.48 |
-| jul_aug | 2025-08 | single configuration (step 4) | 89.09 | 38.95 | -0.51 |
-| jul_aug | 2025-07 | without market_index level (same rule) | 98.34 | 44.34 | -0.06 |
-| jul_aug | 2025-08 | without market_index level (same rule) | 117.97 | 68.29 | 2.82 |
-| sep_oct | 2025-09 | final | 108.12 | 57.02 | -2.04 |
-| sep_oct | 2025-10 | final | 119.48 | 59.19 | -2.31 |
+| sep_oct | 2025-09 | final | 88.58 | 37.28 | 0.26 |
+| sep_oct | 2025-10 | final | 94.44 | 33.77 | -0.29 |
+| sep_oct | 2025-09 | index member (the rule's result) | 108.12 | 57.02 | -2.04 |
+| sep_oct | 2025-10 | index member (the rule's result) | 119.48 | 59.19 | -2.31 |
+| sep_oct | 2025-09 | no-index member (rule without market_index level) | 94.32 | 43.13 | 1.03 |
+| sep_oct | 2025-10 | no-index member (rule without market_index level) | 95.58 | 34.95 | 0.39 |
 | sep_oct | 2025-09 | baseline | 133.04 | 82.21 | -0.76 |
 | sep_oct | 2025-10 | baseline | 138.40 | 78.42 | -1.07 |
 | sep_oct | 2025-09 | best with a time trend | 113.14 | 62.13 | -2.07 |
 | sep_oct | 2025-10 | best with a time trend | 112.48 | 52.05 | -1.82 |
-| sep_oct | 2025-09 | Brief 2 choice (raw quote_signal) | 86.95 | 35.62 | 0.90 |
-| sep_oct | 2025-10 | Brief 2 choice (raw quote_signal) | 93.86 | 33.23 | 0.30 |
-| sep_oct | 2025-09 | Brief 1 choice | 95.23 | 43.96 | -0.64 |
-| sep_oct | 2025-10 | Brief 1 choice | 100.46 | 39.87 | -0.87 |
-| sep_oct | 2025-09 | single configuration (step 4) | 105.10 | 53.98 | -1.76 |
-| sep_oct | 2025-10 | single configuration (step 4) | 118.37 | 58.02 | -2.16 |
-| sep_oct | 2025-09 | without market_index level (same rule) | 98.08 | 46.89 | 0.79 |
-| sep_oct | 2025-10 | without market_index level (same rule) | 97.46 | 36.87 | 0.58 |
-| unseen_city | 2025-09 | final | 124.71 | 66.08 | -2.24 |
-| unseen_city | 2025-10 | final | 123.34 | 65.05 | -2.47 |
+| unseen_city | 2025-09 | final | 100.78 | 41.85 | 0.20 |
+| unseen_city | 2025-10 | final | 96.49 | 37.81 | -0.34 |
+| unseen_city | 2025-09 | index member (the rule's result) | 124.71 | 66.08 | -2.24 |
+| unseen_city | 2025-10 | index member (the rule's result) | 123.34 | 65.05 | -2.47 |
+| unseen_city | 2025-09 | no-index member (rule without market_index level) | 106.55 | 47.73 | 1.02 |
+| unseen_city | 2025-10 | no-index member (rule without market_index level) | 98.31 | 39.66 | 0.36 |
 | unseen_city | 2025-09 | baseline | 141.48 | 82.90 | -0.43 |
 | unseen_city | 2025-10 | baseline | 140.80 | 82.61 | -0.73 |
 | unseen_city | 2025-09 | best with a time trend | 132.68 | 74.22 | -2.43 |
 | unseen_city | 2025-10 | best with a time trend | 118.89 | 60.58 | -2.08 |
-| unseen_city | 2025-09 | Brief 2 choice (raw quote_signal) | 97.30 | 38.08 | 0.69 |
-| unseen_city | 2025-10 | Brief 2 choice (raw quote_signal) | 95.30 | 36.79 | 0.08 |
-| unseen_city | 2025-09 | Brief 1 choice | 108.16 | 49.14 | -0.73 |
-| unseen_city | 2025-10 | Brief 1 choice | 101.93 | 43.31 | -0.91 |
-| unseen_city | 2025-09 | single configuration (step 4) | 124.96 | 66.25 | -2.14 |
-| unseen_city | 2025-10 | single configuration (step 4) | 124.94 | 66.74 | -2.44 |
-| unseen_city | 2025-09 | without market_index level (same rule) | 110.32 | 51.47 | 0.72 |
-| unseen_city | 2025-10 | without market_index level (same rule) | 100.27 | 41.60 | 0.53 |
+| oct_after_sep | 2025-10 | final | 94.62 | 33.93 | -0.10 |
+| oct_after_sep | 2025-10 | index member (the rule's result) | 105.49 | 44.96 | -1.36 |
+| oct_after_sep | 2025-10 | no-index member (rule without market_index level) | 95.41 | 34.76 | 0.32 |
+| oct_after_sep | 2025-10 | baseline | 137.22 | 77.21 | -1.01 |
+| oct_after_sep | 2025-10 | best with a time trend | 120.06 | 59.73 | 2.05 |
+| oct_skip_sep | 2025-10 | final | 94.20 | 33.53 | -0.31 |
+| oct_skip_sep | 2025-10 | index member (the rule's result) | 120.59 | 60.30 | -2.40 |
+| oct_skip_sep | 2025-10 | no-index member (rule without market_index level) | 95.58 | 34.95 | 0.39 |
+| oct_skip_sep | 2025-10 | baseline | 138.40 | 78.42 | -1.07 |
+| oct_skip_sep | 2025-10 | best with a time trend | 112.48 | 52.05 | -1.82 |
 
 ## Data problems
 
@@ -601,56 +699,56 @@ The chart rows have no coordinates, market_index or quote_signal. Coordinates co
 | Lexington | 36.99152 | -84.99876 |
 | Fort Wayne | 41.31561 | -85.36206 |
 
-| date | predicted_rate | market_index_filled | market_index_from_loads | quote_signal_filled | quote_signal_from_loads | market_dev_trailing | quarter_end_marker | predicted_rate_without_quarter_end_marker | predicted_rate_without_market_index_level |
-|---|---|---|---|---|---|---|---|---|---|
-| 2025-12-01 | 817.96 | 0.8349 | 199 | 2.0520 | 203 | -0.0840 | 0 | 817.96 | 829.86 |
-| 2025-12-02 | 819.63 | 0.9147 | 212 | 2.0341 | 217 | -0.0049 | 0 | 819.63 | 835.96 |
-| 2025-12-03 | 825.07 | 0.9941 | 209 | 2.0533 | 213 | 0.0740 | 0 | 825.07 | 843.21 |
-| 2025-12-04 | 832.46 | 1.0240 | 198 | 2.0657 | 202 | 0.1027 | 0 | 832.46 | 846.62 |
-| 2025-12-05 | 826.65 | 0.9751 | 181 | 2.0474 | 185 | 0.0533 | 0 | 826.65 | 842.83 |
-| 2025-12-06 | 820.91 | 0.8892 | 202 | 2.0253 | 206 | -0.0335 | 0 | 820.91 | 833.05 |
-| 2025-12-07 | 810.36 | 0.8306 | 195 | 2.0504 | 200 | -0.0926 | 0 | 810.36 | 827.81 |
-| 2025-12-08 | 818.14 | 0.8401 | 159 | 2.0400 | 163 | -0.0839 | 0 | 818.14 | 829.86 |
-| 2025-12-09 | 819.75 | 0.9173 | 204 | 2.0501 | 211 | -0.0071 | 0 | 819.75 | 835.96 |
-| 2025-12-10 | 825.20 | 0.9989 | 193 | 2.0478 | 197 | 0.0739 | 0 | 825.20 | 843.21 |
-| 2025-12-11 | 832.58 | 1.0272 | 190 | 2.0471 | 196 | 0.1018 | 0 | 832.58 | 846.62 |
-| 2025-12-12 | 826.13 | 0.9814 | 203 | 2.0452 | 206 | 0.0551 | 0 | 826.13 | 842.83 |
-| 2025-12-13 | 820.68 | 0.8966 | 220 | 2.0635 | 222 | -0.0309 | 0 | 820.68 | 833.05 |
-| 2025-12-14 | 811.73 | 0.8382 | 178 | 2.0573 | 182 | -0.0903 | 0 | 811.73 | 827.81 |
-| 2025-12-15 | 809.10 | 0.8478 | 192 | 2.0568 | 198 | -0.0818 | 0 | 809.10 | 829.86 |
-| 2025-12-16 | 819.51 | 0.9242 | 205 | 2.0661 | 208 | -0.0064 | 0 | 819.51 | 835.96 |
-| 2025-12-17 | 828.62 | 1.0021 | 201 | 2.0243 | 210 | 0.0710 | 0 | 828.62 | 843.21 |
-| 2025-12-18 | 832.57 | 1.0340 | 168 | 2.0464 | 170 | 0.1019 | 0 | 832.57 | 846.62 |
-| 2025-12-19 | 826.24 | 0.9887 | 221 | 2.0334 | 227 | 0.0556 | 0 | 826.24 | 842.83 |
-| 2025-12-20 | 821.52 | 0.9018 | 185 | 2.0602 | 190 | -0.0320 | 0 | 821.52 | 833.05 |
-| 2025-12-21 | 814.72 | 0.8441 | 199 | 2.0891 | 205 | -0.0906 | 0 | 814.72 | 827.81 |
-| 2025-12-22 | 810.77 | 0.8599 | 184 | 2.0239 | 191 | -0.0765 | 0 | 810.77 | 829.86 |
-| 2025-12-23 | 819.54 | 0.9304 | 191 | 2.0328 | 196 | -0.0069 | 0 | 819.54 | 835.96 |
-| 2025-12-24 | 824.88 | 1.0147 | 175 | 2.0521 | 177 | 0.0756 | 0 | 824.88 | 843.21 |
-| 2025-12-25 | 844.05 | 1.0445 | 196 | 2.0539 | 200 | 0.1040 | 1 | 833.07 | 846.62 |
-| 2025-12-26 | 839.07 | 0.9972 | 186 | 2.0536 | 189 | 0.0554 | 1 | 826.65 | 842.83 |
-| 2025-12-27 | 830.05 | 0.9145 | 220 | 2.0382 | 223 | -0.0291 | 1 | 816.15 | 833.05 |
-| 2025-12-28 | 828.06 | 0.8580 | 180 | 2.0467 | 183 | -0.0876 | 1 | 813.94 | 827.81 |
-| 2025-12-29 | 825.47 | 0.8696 | 189 | 2.0416 | 191 | -0.0774 | 1 | 810.95 | 829.86 |
-| 2025-12-30 | 832.50 | 0.9440 | 204 | 2.0661 | 210 | -0.0049 | 1 | 819.15 | 835.96 |
-| 2025-12-31 | 837.49 | 1.0273 | 191 | 2.0093 | 193 | 0.0765 | 1 | 825.27 | 843.21 |
+| date | predicted_rate | market_index_filled | market_index_from_loads | quote_signal_filled | quote_signal_from_loads | market_dev_trailing | quarter_end_marker | predicted_rate_without_quarter_end_marker | index_member_prediction | no_index_member_prediction |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2025-12-01 | 823.41 | 0.8349 | 199 | 2.0520 | 203 | -0.0840 | 0 | 823.41 | 817.96 | 825.23 |
+| 2025-12-02 | 828.78 | 0.9147 | 212 | 2.0341 | 217 | -0.0049 | 0 | 828.78 | 819.63 | 831.83 |
+| 2025-12-03 | 835.12 | 0.9941 | 209 | 2.0533 | 213 | 0.0740 | 0 | 835.12 | 825.07 | 838.47 |
+| 2025-12-04 | 839.68 | 1.0240 | 198 | 2.0657 | 202 | 0.1027 | 0 | 839.68 | 832.46 | 842.09 |
+| 2025-12-05 | 835.53 | 0.9751 | 181 | 2.0474 | 185 | 0.0533 | 0 | 835.53 | 826.65 | 838.49 |
+| 2025-12-06 | 826.89 | 0.8892 | 202 | 2.0253 | 206 | -0.0335 | 0 | 826.89 | 820.91 | 828.88 |
+| 2025-12-07 | 820.28 | 0.8306 | 195 | 2.0504 | 200 | -0.0926 | 0 | 820.28 | 810.36 | 823.58 |
+| 2025-12-08 | 823.46 | 0.8401 | 159 | 2.0400 | 163 | -0.0839 | 0 | 823.46 | 818.14 | 825.23 |
+| 2025-12-09 | 828.81 | 0.9173 | 204 | 2.0501 | 211 | -0.0071 | 0 | 828.81 | 819.75 | 831.83 |
+| 2025-12-10 | 835.15 | 0.9989 | 193 | 2.0478 | 197 | 0.0739 | 0 | 835.15 | 825.20 | 838.47 |
+| 2025-12-11 | 839.71 | 1.0272 | 190 | 2.0471 | 196 | 0.1018 | 0 | 839.71 | 832.58 | 842.09 |
+| 2025-12-12 | 835.40 | 0.9814 | 203 | 2.0452 | 206 | 0.0551 | 0 | 835.40 | 826.13 | 838.49 |
+| 2025-12-13 | 826.83 | 0.8966 | 220 | 2.0635 | 222 | -0.0309 | 0 | 826.83 | 820.68 | 828.88 |
+| 2025-12-14 | 820.62 | 0.8382 | 178 | 2.0573 | 182 | -0.0903 | 0 | 820.62 | 811.73 | 823.58 |
+| 2025-12-15 | 821.20 | 0.8478 | 192 | 2.0568 | 198 | -0.0818 | 0 | 821.20 | 809.10 | 825.23 |
+| 2025-12-16 | 828.75 | 0.9242 | 205 | 2.0661 | 208 | -0.0064 | 0 | 828.75 | 819.51 | 831.83 |
+| 2025-12-17 | 836.01 | 1.0021 | 201 | 2.0243 | 210 | 0.0710 | 0 | 836.01 | 828.62 | 838.47 |
+| 2025-12-18 | 839.71 | 1.0340 | 168 | 2.0464 | 170 | 0.1019 | 0 | 839.71 | 832.57 | 842.09 |
+| 2025-12-19 | 835.43 | 0.9887 | 221 | 2.0334 | 227 | 0.0556 | 0 | 835.43 | 826.24 | 838.49 |
+| 2025-12-20 | 827.04 | 0.9018 | 185 | 2.0602 | 190 | -0.0320 | 0 | 827.04 | 821.52 | 828.88 |
+| 2025-12-21 | 821.36 | 0.8441 | 199 | 2.0891 | 205 | -0.0906 | 0 | 821.36 | 814.72 | 823.58 |
+| 2025-12-22 | 821.62 | 0.8599 | 184 | 2.0239 | 191 | -0.0765 | 0 | 821.62 | 810.77 | 825.23 |
+| 2025-12-23 | 828.76 | 0.9304 | 191 | 2.0328 | 196 | -0.0069 | 0 | 828.76 | 819.54 | 831.83 |
+| 2025-12-24 | 835.07 | 1.0147 | 175 | 2.0521 | 177 | 0.0756 | 0 | 835.07 | 824.88 | 838.47 |
+| 2025-12-25 | 855.85 | 1.0445 | 196 | 2.0539 | 200 | 0.1040 | 1 | 839.83 | 844.05 | 859.78 |
+| 2025-12-26 | 851.85 | 0.9972 | 186 | 2.0536 | 189 | 0.0554 | 1 | 835.53 | 839.07 | 856.11 |
+| 2025-12-27 | 842.23 | 0.9145 | 220 | 2.0382 | 223 | -0.0291 | 1 | 825.69 | 830.05 | 846.29 |
+| 2025-12-28 | 837.68 | 0.8580 | 180 | 2.0467 | 183 | -0.0876 | 1 | 821.17 | 828.06 | 840.88 |
+| 2025-12-29 | 838.29 | 0.8696 | 189 | 2.0416 | 191 | -0.0774 | 1 | 821.66 | 825.47 | 842.57 |
+| 2025-12-30 | 845.11 | 0.9440 | 204 | 2.0661 | 210 | -0.0049 | 1 | 828.66 | 832.50 | 849.31 |
+| 2025-12-31 | 851.44 | 1.0273 | 191 | 2.0093 | 193 | 0.0765 | 1 | 835.17 | 837.49 | 856.08 |
 
 What the quarter-end marker does to the validation loads of 25 to 31 December (same fitted model, marker set to 0 for comparison; check_quarter_end_marker_in_december.csv):
 
 | validation_loads_25_to_31_dec | mean_change_pct | median_change_pct | min_change_pct | max_change_pct |
 |---|---|---|---|---|
-| 1,389 | 2.196 | 1.879 | 1.094 | 4.435 |
+| 1,389 | 2.125 | 2.046 | 1.853 | 2.681 |
 
 ## Predictions against recent prices
 
 | equipment | what | loads | mean | median | p10 | p90 | mean_relative_to_lane_rate |
 |---|---|---|---|---|---|---|---|
 | Dry Van | Sep to Oct actual (suspect prices excluded) | 5,275 | 2.102 | 2.051 | 1.849 | 2.419 | 1.004 |
-| Dry Van | Nov to Dec predicted | 6,780 | 2.087 | 2.041 | 1.844 | 2.401 | 0.999 |
+| Dry Van | Nov to Dec predicted | 6,780 | 2.103 | 2.058 | 1.860 | 2.417 | 1.006 |
 | Flatbed | Sep to Oct actual (suspect prices excluded) | 1,746 | 2.290 | 2.239 | 2.012 | 2.651 | 1.011 |
-| Flatbed | Nov to Dec predicted | 2,169 | 2.256 | 2.210 | 1.994 | 2.578 | 1.006 |
+| Flatbed | Nov to Dec predicted | 2,169 | 2.269 | 2.226 | 2.006 | 2.592 | 1.013 |
 | Reefer | Sep to Oct actual (suspect prices excluded) | 2,358 | 2.370 | 2.318 | 2.087 | 2.740 | 1.010 |
-| Reefer | Nov to Dec predicted | 3,051 | 2.347 | 2.298 | 2.071 | 2.692 | 1.004 |
+| Reefer | Nov to Dec predicted | 3,051 | 2.364 | 2.316 | 2.089 | 2.701 | 1.012 |
 
-Validation predictions: 12,000 rows, min 200.76, median 2,038.30, max 6,857.91.
+Validation predictions: 12,000 rows, min 196.66, median 2,055.02, max 6,874.93.
 
