@@ -51,6 +51,10 @@ class EnsemblePipeline:
 
 
 def fit_final(candidate, labelled: pd.DataFrame):
+    if getattr(candidate, "model", "") == "blend":
+        from .blend import BlendPipeline  # imported here: blend.py builds on this module
+
+        return BlendPipeline(candidate).fit(labelled)
     if getattr(candidate, "model", "") == "ensemble":
         return EnsemblePipeline(list(candidate.members)).fit(labelled)
     return RatePipeline(candidate).fit(labelled)

@@ -35,7 +35,9 @@ from freight_rates.cleaning import InputCleaner, SuspectPriceRule
 from freight_rates.data import in_period, load_december_inputs, load_labelled, load_validation
 from freight_rates.evaluation import (LANE_MIX, error_decomposition, held_out_cities, lane_mix, make_split,
                                       run_test)
-from freight_rates.experiments import (ALL_TESTS, BASE_FEATURE_SETS, BASELINE_FEATURES, PREVIOUS_CHOICE, Ensemble,
+from freight_rates.blend import REPORT_TESTS, blend_by_weight, choose_weight, weight_curve
+from freight_rates.blend import metrics as blend_metrics
+from freight_rates.experiments import (ALL_TESTS, BASE_FEATURE_SETS, BASELINE_FEATURES, Blend, Ensemble,
                                        ExperimentRunner, broader_grid, candidate_grid, choose, date_market_grid,
                                        decision_table, earn_its_place, eligible, leave_one_test_out, metrics_agree,
                                        new_input_options)
@@ -47,8 +49,6 @@ from freight_rates.report import write_results_markdown
 from freight_rates.shift import shift_check, similarity_by_test
 
 RESULTS = config.RESULTS_DIR
-# The configuration chosen in the previous round (raw quote_signal, before this rule).
-BRIEF2_CHOICE = Candidate("gbm", "drop", FeatureSet(False, True, trend=False, early_year="jan_feb", quarter_end=True))
 MAX_CHOICE_ROUNDS = 6
 
 
@@ -124,13 +124,14 @@ def main():
 
     cities = held_out_cities(labelled)
     split_rows, mix_shares = [], []
-    for split in ALL_TESTS:
+    for split in ALL_TESTS + config.REPORT_ONLY_TESTS:
         train, test = make_split(labelled, split)
         split_rows.append({"test": split, "description": config.TEST_LABELS[split],
                            "train_period": " to ".join(config.SPLITS[split]["train"]),
                            "test_period": " to ".join(config.SPLITS[split]["test"]),
                            "train_rows": len(train), "test_rows": len(test),
-                           "used_to_choose": split in config.FORWARD_TESTS,
+                           "used_to_choose": "configuration" if split in config.FORWARD_TESTS else
+                           "blend weight" if split in config.WEIGHT_DECIDING_TESTS else "no",
                            "held_out_cities": ", ".join(cities) if split == "unseen_city" else ""})
         shares = lane_mix(train, test).value_counts(normalize=True)
         mix_shares.append({"rows": split, **{k: 100 * shares.get(k, 0.0) for k in LANE_MIX}})
@@ -163,19 +164,18 @@ def main():
 
     # ------------------------------------------------------------------ 3. choice
     # Steps 1 to 4 of the rule are repeated until no configuration is run that is not
-    # already in the pool (the decision tables and step 4 may run new ones).
-    # The same rule with market_index's level also excluded is computed alongside, as
-    # evidence for a decision the tests cannot settle (README section 4); its runs join
-    # the pool like any other.
+    # already in the pool (the decision tables and step 4 may run new ones). The same
+    # rule with market_index's level also excluded runs alongside: it gives the
+    # no-index member of the final blend (step 6), and its runs join the pool too.
     pool = stage1 + stage2 + stage4
     for round_ in range(1, MAX_CHOICE_ROUNDS + 1):
         rule_choice, selection, contenders = choose(runner, pool)
         single, earn_steps = earn_its_place(runner, rule_choice)
         decisions = _decision_tables(runner, single)
         alt_rule, _, alt_contenders = choose(runner, pool, _no_market_level)
-        alt_single, alt_steps = earn_its_place(runner, alt_rule)
+        alt_single, _ = earn_its_place(runner, alt_rule)
         extra = [c for (split, c) in runner.results
-                 if split == config.FORWARD_TESTS[0] and c not in pool and not isinstance(c, Ensemble)]
+                 if split == config.FORWARD_TESTS[0] and c not in pool and not isinstance(c, (Ensemble, Blend))]
         log(f"Choice round {round_}: rule {rule_choice.name}; after inputs earn their place {single.name}; "
             f"{len(extra)} new configurations")
         if not extra:
@@ -187,20 +187,60 @@ def main():
     stage_of = {c: 1 if c in stage1 else 2 if c in stage2 else 4 if c in stage4 else 3 for c in pool}
     selection.insert(0, "stage", [stage_of[c] for c in _candidates(selection, pool)])
     save(selection, "selection.csv")
+    save(earn_steps, "earn_its_place.csv")
+    save(leave_one_test_out(runner, pool), "selection_leave_one_test_out.csv")
 
     # Step 5: the average of the contenders' predictions, against the single configuration.
     ensemble_rows = []
-    final_choice = _with_ensemble(runner, single, contenders, ensemble_rows, "rule")
-    alt_final = _with_ensemble(runner, alt_single, alt_contenders, ensemble_rows, "market_index level also excluded")
-    save(pd.DataFrame(ensemble_rows), "ensemble.csv")
-    save(earn_steps, "earn_its_place.csv")
-    save(alt_steps, "earn_its_place_without_market_index.csv")
-    log(f"Final configuration: {final_choice.name}")
-    log(f"Same rule without market_index's level: {alt_final.name}")
-    save(leave_one_test_out(runner, pool), "selection_leave_one_test_out.csv")
+    index_member = _with_ensemble(runner, single, contenders, ensemble_rows, "rule")
+    log(f"Rule's result (index member): {index_member.name}")
 
-    # Task 1's test of the reasoning for excluding raw quote_signal: where raw quote_signal
-    # helped (Brief 2's configuration, no market_index), does its within-day part alone
+    # Step 6: the blend. The rule's result relies on market_index's level, whose
+    # behaviour differs most in Nov-Dec, and it predicts too low on the tests whose index
+    # level is closest to Nov-Dec's. The no-index member is built the same way as the
+    # index member (the average of the contenders) from the rule with market_index's
+    # level excluded. The weight comes from the criterion fixed in freight_rates/blend.py.
+    no_index_member = Ensemble(tuple(sorted(alt_contenders, key=lambda c: c.name))) \
+        if len(alt_contenders) > 1 else alt_contenders[0]
+    ensemble_rows.append({"rule": "market_index level excluded (no-index member of the blend)",
+                          "configuration": no_index_member.name,
+                          "members": len(getattr(no_index_member, "members", [no_index_member])),
+                          **{f"{s}_MAE": runner.get(s, no_index_member).scores["MAE_all"] for s in ALL_TESTS},
+                          "average_MAE": runner.average(no_index_member),
+                          "average_MAE_clean": runner.average(no_index_member, part="clean"),
+                          "single_choice": alt_single.name, "single_average_MAE": runner.average(alt_single)})
+    save(pd.DataFrame(ensemble_rows), "ensemble.csv")
+    weight, criterion = choose_weight(runner, no_index_member, index_member)
+    final_choice = Blend(no_index_member, index_member, weight)
+    save(criterion, "blend_weight_criterion.csv")
+    by_weight, by_weight_avg = blend_by_weight(runner, no_index_member, index_member)
+    save(by_weight, "blend_by_weight.csv")
+    save(by_weight_avg, "blend_by_weight_three_test_average.csv")
+    curve = weight_curve(runner, no_index_member, index_member, weight)
+    save(curve, "blend_weight_curve.csv")
+    # The no-index member as an average of contenders, against the single no-index winner,
+    # inside the blend at the chosen weight.
+    member_rows = []
+    other = Blend(alt_single, index_member, weight)
+    for split in config.WEIGHT_DECIDING_TESTS + ["oct_skip_sep", "unseen_city"]:
+        b = runner.bootstrap_one(split, final_choice, other)
+        member_rows.append({"test": split, "final_MAE": runner.get(split, final_choice).scores["MAE_all"],
+                            "with_single_no_index_MAE": runner.get(split, other).scores["MAE_all"],
+                            "final_minus_other": b["mae_diff"], "ci_low": b["ci_low"], "ci_high": b["ci_high"]})
+    b = runner.bootstrap(final_choice, other)
+    member_rows.append({"test": "three-test average", "final_MAE": runner.average(final_choice),
+                        "with_single_no_index_MAE": runner.average(other), "final_minus_other": b["mae_diff"],
+                        "ci_low": b["ci_low"], "ci_high": b["ci_high"]})
+    save(pd.DataFrame(member_rows), "blend_no_index_member_check.csv")
+    final_rows = [{"test": s, **blend_metrics(runner.get(s, final_choice).test)} for s in REPORT_TESTS]
+    fwd = [r for r in final_rows if r["test"] in config.FORWARD_TESTS]
+    final_rows.append({"test": "three-test average", **{k: np.mean([r[k] for r in fwd]) for k in fwd[0] if k != "test"}})
+    save(pd.DataFrame(final_rows), "final_model_metrics.csv")
+    log(f"Blend weight on the index member: {weight}")
+    log(f"Final configuration: {final_choice.name}")
+
+    # Evidence for excluding raw quote_signal: where raw quote_signal helped (no
+    # market_index, Jan-Feb and quarter-end markers), does its within-day part alone
     # recover the gain? Configurations from stage 2, nothing new is run.
     qs_rows = []
     for model in ("gbm", "linear_gbm"):
@@ -219,15 +259,15 @@ def main():
     for name, table in decisions.items():
         save(table, f"decision_{name}.csv")
         log(f"decision_{name}: average MAE, MAPE and RMSE agree: {metrics_agree(table)}")
-    save(runner.all_scores(), "all_test_results.csv")
 
     trend_best, _, _ = choose(runner, [c for c in stage1 if c.features.trend])
     baseline = Candidate("baseline", "drop", BASELINE_FEATURES)
-    compare = {"final": final_choice, "baseline": baseline, "best with a time trend": trend_best,
-               "Brief 2 choice (raw quote_signal)": BRIEF2_CHOICE, "Brief 1 choice": PREVIOUS_CHOICE}
-    if final_choice != single:
-        compare["single configuration (step 4)"] = single
-    compare["without market_index level (same rule)"] = alt_final
+    compare = {"final": final_choice, "index member (the rule's result)": index_member,
+               "no-index member (rule without market_index level)": no_index_member,
+               "baseline": baseline, "best with a time trend": trend_best}
+    for split in config.REPORT_ONLY_TESTS:  # report-only October checks, for every row of the comparison
+        runner.run(list(compare.values()), split)
+    save(runner.all_scores(), "all_test_results.csv")
 
     # Distance rule: the rule used against the simpler straight-line rule (single configuration).
     dist_rows = []
@@ -240,7 +280,7 @@ def main():
     # Error by month, where the error comes from, and by seen and unseen lanes.
     month_rows, decomposition_rows, mix_rows = [], [], []
     figure_compare = {k: compare[k] for k in ("final", "baseline", "best with a time trend")}
-    for split in ALL_TESTS:
+    for split in ALL_TESTS + config.REPORT_ONLY_TESTS:
         train, _ = make_split(labelled, split)
         for label, cand in compare.items():
             t = runner.get(split, cand).test
@@ -254,6 +294,8 @@ def main():
                 })
             decomposition_rows.append({"test": split, "model": label, "configuration": cand.name,
                                        **error_decomposition(t)})
+        if split in config.REPORT_ONLY_TESTS:
+            continue
         t = runner.get(split, final_choice).test
         cat = lane_mix(train, t)
         for k in LANE_MIX:
@@ -286,7 +328,10 @@ def main():
     december_record["market_index_from_loads"] = fill["market_index_loads"].to_numpy()
     december_record["quote_signal_filled"] = fill["quote_signal"].to_numpy()
     december_record["quote_signal_from_loads"] = fill["quote_signal_loads"].to_numpy()
-    members = list(getattr(final_choice, "members", [final_choice]))
+    members = _configurations(final_choice)
+    december_record["index_member_prediction"] = np.round(final.index_.predict(chart_inputs, context=validation), 2)
+    december_record["no_index_member_prediction"] = np.round(
+        final.no_index_.predict(chart_inputs, context=validation), 2)
     for kind in sorted({m.features.market_deviation for m in members} - {""}):
         december_record[f"market_dev_{kind}"] = december_inputs[f"market_dev_{kind}"].to_numpy()
     if any(m.features.quarter_end for m in members):
@@ -307,21 +352,6 @@ def main():
     save(december_record, "december_predictions_and_fills.csv")
     save(coords, "december_coordinates_used.csv", round_to=5)
     log(f"Wrote {config.PREDICTIONS_CSV.name} ({len(predictions):,} rows) and {config.DECEMBER_CSV.name}")
-
-    # The alternative without market_index's level: its December values and how far its
-    # validation predictions are from the submitted ones (numbers only, no files to submit).
-    alt_pipe = fit_final(alt_final, labelled)
-    alt_pred = alt_pipe.predict(validation)
-    alt_dec = alt_pipe.predict(chart_inputs, context=validation)
-    change = 100 * (alt_pred / predictions["predicted_rate"].to_numpy() - 1)
-    save(pd.DataFrame([{"configuration": alt_final.name,
-                        "median_signed_difference_pct": np.median(change), "mean_signed_difference_pct": change.mean(),
-                        "median_absolute_difference_pct": np.median(np.abs(change)),
-                        "p95_absolute_difference_pct": np.percentile(np.abs(change), 95),
-                        "max_absolute_difference_pct": np.abs(change).max()}]),
-         "alternative_without_market_index_vs_final.csv")
-    december_record["predicted_rate_without_market_index_level"] = np.round(alt_dec, 2)
-    save(december_record, "december_predictions_and_fills.csv")
 
     # ------------------------------------------------------------------ 5. checks and figures
     sep_oct = labelled_clean[in_period(labelled_clean, ("2025-09-01", "2025-10-31"))]
@@ -344,11 +374,14 @@ def main():
     figures.quote_signal_by_month(monthly)
     figures.rate_per_mile_check(sep_oct, nov_dec)
     figures.december_chart(december_out, december_record)
+    figures.blend_weight_curve(curve, weight)
 
     # ------------------------------------------------------------------ 6. summary
     chosen_record = {
-        "name": final_choice.name, "is_ensemble": isinstance(final_choice, Ensemble),
-        "members": [m.name for m in members], "rule_choice_before_inputs_earn_their_place": rule_choice.name,
+        "name": final_choice.name, "weight_on_index_member": weight,
+        "index_member": [c.name for c in _configurations(index_member)],
+        "no_index_member": [c.name for c in _configurations(no_index_member)],
+        "rule_choice_before_inputs_earn_their_place": rule_choice.name,
         "single_configuration_after_inputs_earn_their_place": single.name,
         "inputs": _inputs_used(final_choice), "stage_1_choice": stage1_choice.name,
         "trained_on_rows": final.n_fit_rows_, "rows_used_after_treatment": final.n_model_rows_,
@@ -360,6 +393,7 @@ def main():
     write_json("chosen_configuration.json", chosen_record)
     write_results_markdown(
         RESULTS / "RESULTS.md", runner=runner, final_choice=final_choice, single=single, rule_choice=rule_choice,
+        weight=weight,
         compare=compare, selection=selection, decisions=decisions, month_table=month_table,
         chosen_record=chosen_record, december=december_record, coords=coords, environment=environment,
         cities=cities, predictions=predictions,
@@ -456,7 +490,19 @@ def _expected_nov_dec(mix_table: pd.DataFrame, nov_dec_shares: dict) -> pd.DataF
     return pd.DataFrame(rows)
 
 
+def _configurations(c) -> list:
+    """The single configurations inside a configuration, an Ensemble or a Blend."""
+    if isinstance(c, Blend):
+        return _configurations(c.index) + _configurations(c.no_index)
+    if isinstance(c, Ensemble):
+        return list(c.members)
+    return [c]
+
+
 def _inputs_used(c) -> str:
+    if isinstance(c, Blend):
+        return (f"{c.weight:g} x index member [{_inputs_used(c.index)}] + {1 - c.weight:g} x no-index member "
+                f"[{_inputs_used(c.no_index)}]")
     if isinstance(c, Ensemble):
         return "average of " + "; ".join(f"[{m.name}: {_inputs_used(m)}]" for m in c.members)
     if c.model == "baseline":

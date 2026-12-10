@@ -229,3 +229,24 @@ def december_chart(december: pd.DataFrame, record: pd.DataFrame, name="december_
     ax.spines[["top"]].set_visible(False), ax2.spines[["top"]].set_visible(False)
     fig.autofmt_xdate()
     _save(fig, name)
+
+
+def blend_weight_curve(curve: pd.DataFrame, chosen: float, name="blend_weight_curve.png"):
+    """MAE (all rows) of the final blend at every weight on the index member."""
+    fig, ax = plt.subplots(figsize=(11, 4.6))
+    lines = [("sep_oct_MAE", "Sep-Oct", MAIN, "-"), ("oct_after_sep_MAE", "Jan-Sep to Oct (report only)", MAIN, "--"),
+             ("oct_skip_sep_MAE", "Jan-Aug to Oct (report only)", MAIN, ":"),
+             ("unseen_city_MAE", "Unseen cities", "#5B7DB1", "-"),
+             ("three_test_average_MAE", "Average of the three forward tests", ACCENT, "-")]
+    for col, label, color, style in lines:
+        ax.plot(curve["weight_on_index"], curve[col], color=color, linestyle=style, marker="o", markersize=3,
+                label=label)
+    ax.axvline(chosen, color=INK, linewidth=1)
+    ax.annotate(f"chosen weight {chosen:g}", xy=(chosen, ax.get_ylim()[1]), xytext=(chosen + 0.02, ax.get_ylim()[1]),
+                fontsize=8, va="top")
+    ax.set_xlabel("Weight on the index member (0 = no-index member only, 1 = index member only)")
+    ax.set_ylabel("MAE, all rows ($)")
+    ax.set_title("Final blend: error against the weight on the index member", loc="left", fontsize=11)
+    ax.legend(frameon=False, fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1.0))
+    _style(ax)
+    _save(fig, name)

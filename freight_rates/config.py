@@ -50,8 +50,17 @@ SPLITS = {
     # Same periods as sep_oct, but a set of cities is removed from training entirely
     # and the test keeps only loads touching those cities. Reported, never used to choose.
     "unseen_city": {"train": ("2025-01-01", "2025-08-31"), "test": ("2025-09-01", "2025-10-31")},
+    # Report-only October checks, never used to choose. oct_after_sep is the closest
+    # test to the final model (which trains up to the last labelled month);
+    # oct_skip_sep is the same October without September in training.
+    "oct_after_sep": {"train": ("2025-01-01", "2025-09-30"), "test": ("2025-10-01", "2025-10-31")},
+    "oct_skip_sep": {"train": ("2025-01-01", "2025-08-31"), "test": ("2025-10-01", "2025-10-31")},
 }
 FORWARD_TESTS = ["may_jun", "jul_aug", "sep_oct"]
+REPORT_ONLY_TESTS = ["oct_after_sep", "oct_skip_sep"]
+# The tests whose market_index level is closest to Nov-Dec's; they decide the weight
+# of the final blend (see freight_rates/blend.py).
+WEIGHT_DECIDING_TESTS = ["sep_oct", "oct_after_sep"]
 # The forward test closest to the task (its training data ends where it ends),
 # used for the per-load figures.
 LATEST_TEST = "sep_oct"
@@ -60,6 +69,8 @@ TEST_LABELS = {
     "jul_aug": "Jan-Jun to Jul-Aug",
     "sep_oct": "Jan-Aug to Sep-Oct",
     "unseen_city": "Unseen cities (Jan-Aug to Sep-Oct)",
+    "oct_after_sep": "Jan-Sep to Oct (report only)",
+    "oct_skip_sep": "Jan-Aug to Oct (report only)",
 }
 # Validation has 8 cities that never appear in the labelled data, so the
 # unseen-city test holds out the same number of labelled cities.

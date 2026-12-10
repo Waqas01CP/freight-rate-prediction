@@ -49,7 +49,7 @@ def _decision_view(table: pd.DataFrame, option: str) -> pd.DataFrame:
     return table[list(cols)].rename(columns=cols)
 
 
-def write_results_markdown(path, *, runner, final_choice, single, rule_choice, compare, selection, decisions,
+def write_results_markdown(path, *, runner, final_choice, single, rule_choice, weight, compare, selection, decisions,
                            month_table, chosen_record, december, coords, environment, cities, predictions):
     res = config.RESULTS_DIR
 
@@ -68,13 +68,15 @@ def write_results_markdown(path, *, runner, final_choice, single, rule_choice, c
         read("expected_nov_dec_mae.csv")
     shift_summary, shift_inputs = read("shift_check_summary.csv"), read("shift_check_inputs.csv")
     similarity, loo = read("shift_check_by_test_period.csv"), read("selection_leave_one_test_out.csv")
-    alt_steps, alt_vs_final = read("earn_its_place_without_market_index.csv"), \
-        read("alternative_without_market_index_vs_final.csv")
+    criterion, by_weight = read("blend_weight_criterion.csv"), read("blend_by_weight.csv")
+    by_weight_avg, curve = read("blend_by_weight_three_test_average.csv"), read("blend_weight_curve.csv")
+    member_check, final_metrics = read("blend_no_index_member_check.csv"), read("final_model_metrics.csv")
     qs_evidence, other_evidence = read("evidence_quote_signal.csv"), read("evidence_other_claims.csv")
 
     headline = []
     for label, cand in compare.items():
-        name = cand.name if cand.model != "ensemble" else f"average of {len(cand.members)} contenders (ensemble.csv)"
+        name = {"ensemble": lambda c: f"average of {len(c.members)} configurations (ensemble.csv)",
+                "blend": lambda c: f"blend, weight {c.weight:g} on the index member"}.get(cand.model, lambda c: c.name)(cand)
         row = {"": label, "configuration": name}
         for s in config.FORWARD_TESTS:
             row[f"{SHORT[s]} MAE"] = runner.get(s, cand).scores["MAE_all"]
@@ -106,20 +108,32 @@ def write_results_markdown(path, *, runner, final_choice, single, rule_choice, c
     w("- **Diff** columns: a configuration's average MAE minus another's, with the 95% interval of a paired "
       "bootstrap that resamples whole days inside each test (2,000 rounds).")
     w("")
-    w("## Final configuration")
+    w("## Final model")
     w("")
-    w(f"- **{final_choice.name}**")
-    w(f"- Inputs: {chosen_record['inputs']}.")
+    w(f"- **A blend**: {weight:g} x the index member + {1 - weight:g} x the no-index member (blend_weight_criterion.csv).")
+    w(f"- Index member, the choice rule's result ({len(chosen_record['index_member'])} configurations averaged): "
+      + "; ".join(chosen_record["index_member"]) + ".")
+    w(f"- No-index member, the same rule with market_index's level excluded ({len(chosen_record['no_index_member'])} "
+      "configurations averaged): " + "; ".join(chosen_record["no_index_member"]) + ".")
     w(f"- Rule steps 1 to 3 chose {rule_choice.name}; after each input earned its place: {single.name}.")
     w(f"- Final training: {chosen_record['trained_on_rows']:,} labelled loads, {chosen_record['suspect_rows_in_training']} "
-      f"with suspect prices, {chosen_record['rows_used_after_treatment']:,} used by the model.")
+      f"with suspect prices, {chosen_record['rows_used_after_treatment']:,} used by each model.")
     st = chosen_record["configurations_by_stage"]
     w(f"- {chosen_record['configurations_compared']} configurations in the pool: stage 1 {st['stage_1']}, stage 2 "
       f"{st['stage_2']}, stage 4 {st['stage_4']}, stage 3 (run by the decision tables and by step 4) "
       f"{st['stage_3_added_by_tables_and_elimination']}.")
-    w("- **The final score is optimistic.** It is the best of many configurations whose scores differ by less than "
-      "the tests' noise, so part of its lead is luck that will not repeat on new data (the winner's curse). The "
-      "expected Nov-Dec error below adjusts for the lane mix, not for this.")
+    w("- **The scores are optimistic.** The members were chosen as the best of many configurations whose scores "
+      "differ by less than the tests' noise, and the blend weight was chosen on tests that share September and "
+      "October data, so part of the lead is luck that will not repeat (see the leave-one-test-out table).")
+    w("")
+    w("### The final model on every test (final_model_metrics.csv)")
+    w("")
+    w("MAE, MAPE and RMSE on all rows and without suspect prices; bias = 100 x mean log(predicted / actual) without "
+      "suspect prices; within 2% / 5% = share of rows without suspect prices predicted that closely; "
+      "\"100_minus_MAPE_clean\" is 100 minus MAPE without suspect prices, an accuracy figure for reading only "
+      "(Spotter's metric is unknown).")
+    w("")
+    w(md_table(final_metrics))
     w("")
     w("## Headline numbers")
     w("")
@@ -169,8 +183,12 @@ def write_results_markdown(path, *, runner, final_choice, single, rule_choice, c
       "least is dropped, and the step repeats until every remaining input is measurably useful.")
     w("5. **Averaging.** The average of the contenders' predictions counts as one more configuration, more complex "
       "than any single one; it replaces the result of step 4 only if it measurably beats it.")
-    w("6. The unseen-city test is reported and never used to choose. Steps 1 to 4 repeat until no new configuration "
-      "is run.")
+    w("6. **Blend.** The result of steps 1 to 5 (the index member) is blended with the result of the same rule with "
+      "market_index's level excluded (the no-index member), at a weight fixed by a criterion stated in advance "
+      "(see Step 6 below).")
+    w("7. The unseen-city test and the two October checks are reported and never used to choose (except that the "
+      "Jan-Sep to Oct check is one of the two tests the blend weight criterion uses). Steps 1 to 4 repeat until no "
+      "new configuration is run.")
     w("")
     top = selection.head(15)[["stage", "model", "treatment", "features", "eligible", "may_jun_MAE", "jul_aug_MAE",
                               "sep_oct_MAE", "average_MAE", "diff_vs_leader", "ci_low", "ci_high", "close_to_leader",
@@ -196,19 +214,46 @@ def write_results_markdown(path, *, runner, final_choice, single, rule_choice, c
     w("")
     w(md_table(loo))
     w("")
-    w("## The same rule without market_index's level")
+    w("## Step 6: the blend")
     w("")
-    w("market_index's level is the input the shift check finds most different in Nov-Dec, and the forward test "
-      "whose market_index level is closest to Nov-Dec's (Sep-Oct) is the one where models using it do worst. For "
-      "that reason the same rule is also run with market_index's level excluded, as raw quote_signal is. This is "
-      "evidence for a decision, not the submission. Inputs earning their place "
-      "(earn_its_place_without_market_index.csv):")
+    w("Why: the rule's result (index member) relies on market_index's level, the input whose behaviour differs most "
+      "in Nov-Dec (shift check below). On the tests whose index level is closest to Nov-Dec's (Sep-Oct and Jan-Sep "
+      "to Oct) it predicts too low, and the no-index member slightly too high. The weight on the index member was "
+      "fixed by a criterion stated before any blend was evaluated: 0.5, unless another weight of 0, 0.25, 0.75 or 1 "
+      "is measurably better than 0.5 on both Sep-Oct and Jan-Sep to Oct (interval of the MAE difference entirely "
+      "below zero); if several qualify, the lowest mean MAE on those two tests. Evidence "
+      "(blend_weight_criterion.csv):")
     w("")
-    w(md_table(alt_steps))
+    w(md_table(criterion))
     w("")
-    w("Its validation predictions against the submitted ones, in % (alternative_without_market_index_vs_final.csv):")
+    w("The cost, on the three-test average (blend_by_weight_three_test_average.csv; \"minus\" columns are the blend "
+      "minus each member, with intervals):")
     w("")
-    w(md_table(alt_vs_final, 3))
+    avg_cols = ["weight_on_index", "average_MAE_all", "average_MAE_clean", "average_MAPE_pct_clean", "average_RMSE_all",
+                "average_bias_pct", "minus_no_index", "ci_low_vs_no_index", "ci_high_vs_no_index", "minus_index",
+                "ci_low_vs_index", "ci_high_vs_index"]
+    w(md_table(by_weight_avg[avg_cols]))
+    w("")
+    w("Each weight on each test (blend_by_weight.csv has every metric):")
+    w("")
+    w(md_table(by_weight[["weight_on_index", "test", "MAE_all", "MAE_clean", "MAPE_pct_clean", "RMSE_all", "bias_pct",
+                          "within_2pct", "within_5pct", "minus_no_index", "ci_low_vs_no_index", "ci_high_vs_no_index",
+                          "minus_index", "ci_low_vs_index", "ci_high_vs_index"]]))
+    w("")
+    w("Weight curve, report only (blend_weight_curve.csv, figures/blend_weight_curve.png): MAE on all rows at every "
+      "weight from 0 to 1 in steps of 0.05, and each weight minus the chosen one on the October-like tests:")
+    w("")
+    curve_cols = ["weight_on_index", "may_jun_MAE", "jul_aug_MAE", "sep_oct_MAE", "oct_after_sep_MAE",
+                  "oct_skip_sep_MAE", "unseen_city_MAE", "three_test_average_MAE", "sep_oct_minus_chosen",
+                  "sep_oct_ci_low", "sep_oct_ci_high", "oct_after_sep_minus_chosen", "oct_after_sep_ci_low",
+                  "oct_after_sep_ci_high", "oct_skip_sep_minus_chosen", "oct_skip_sep_ci_low", "oct_skip_sep_ci_high",
+                  "three_test_average_minus_chosen", "three_test_average_ci_low", "three_test_average_ci_high"]
+    w(md_table(curve[curve_cols]))
+    w("")
+    w("The no-index member is the average of the contenders of the rule without market_index's level. Inside the "
+      "blend at the chosen weight, against using that rule's single winner instead (blend_no_index_member_check.csv):")
+    w("")
+    w(md_table(member_check))
     w("")
     titles = {
         "models": ("model", "Models"),
@@ -324,9 +369,10 @@ def write_results_markdown(path, *, runner, final_choice, single, rule_choice, c
     keep = [c for c in ("date", "predicted_rate", "market_index_filled", "market_index_from_loads",
                         "quote_signal_filled", "quote_signal_from_loads", "market_dev_trailing", "market_dev_centred",
                         "quarter_end_marker", "predicted_rate_without_quarter_end_marker",
-                        "predicted_rate_without_market_index_level") if c in december]
+                        "index_member_prediction", "no_index_member_prediction") if c in december]
     view = december[keep].copy()
-    money = ("predicted_rate", "predicted_rate_without_quarter_end_marker", "predicted_rate_without_market_index_level")
+    money = ("predicted_rate", "predicted_rate_without_quarter_end_marker", "index_member_prediction",
+             "no_index_member_prediction")
     for c in money:
         if c in view:
             view[c] = view[c].map(lambda v: f"{v:,.2f}")

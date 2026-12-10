@@ -26,6 +26,9 @@ inputs (plus training options such as recency weighting). The rule:
 5. **Averaging.** The average of the contenders' predictions is treated as one more
    configuration, more complex than any single one: it replaces the result of step 4
    only if it measurably beats it.
+6. **Blend** (freight_rates/blend.py): the result of steps 1 to 5 is blended with
+   the result of the same rule with market_index's level also excluded, at a weight
+   fixed by a criterion stated in advance.
 
 MAE decides when the three metrics disagree; every table also shows MAPE and RMSE,
 on all test rows and on rows without suspect prices. The unseen-city test is
@@ -121,24 +124,9 @@ def new_input_options(base: FeatureSet) -> list[FeatureSet]:
     return sets
 
 
-# The choice of the earlier rule (stability test vetoes, Sep-Oct test ranks), before
-# the May-Jun test was added. Kept as a starting point for the newer inputs.
-PREVIOUS_CHOICE = Candidate("linear_gbm", "drop", FeatureSet(False, False, trend=False))
-
-
-def new_input_grid(starting_points: list[Candidate]) -> list[Candidate]:
-    grid = []
-    for start in starting_points:
-        treatment = start.treatment if start.model != "baseline" else "drop"
-        for m in LEARNED_MODELS:
-            for fs in new_input_options(start.features):
-                cand = Candidate(m, treatment, fs)
-                if cand not in grid:
-                    grid.append(cand)
-    return grid
-
-
 def simplicity(c) -> tuple:
+    if isinstance(c, Blend):
+        return (len(config.MODEL_SIMPLICITY) + 1, 0, 0)
     if isinstance(c, Ensemble):
         return (len(config.MODEL_SIMPLICITY), len(c.members), 0)
     return (config.MODEL_SIMPLICITY.index(c.model), c.features.n_inputs, TREATMENT_SIMPLICITY.index(c.treatment))
@@ -168,6 +156,28 @@ class Ensemble:
         return f"ensemble | {len(self.members)} members | " + "; ".join(m.name for m in self.members)
 
 
+@dataclass(frozen=True)
+class Blend:
+    """weight x index member + (1 - weight) x no-index member, each a configuration or an
+    Ensemble. The final model is one (see freight_rates/blend.py)."""
+
+    no_index: object
+    index: object
+    weight: float
+
+    model = "blend"
+    treatment = "as members"
+
+    @property
+    def features(self):
+        return _EnsembleFeatures(f"{self.weight:g} x index member + {1 - self.weight:g} x no-index member")
+
+    @property
+    def name(self) -> str:
+        return (f"blend | weight {self.weight:g} on index member | index: {self.index.name} || "
+                f"no-index: {self.no_index.name}")
+
+
 class ExperimentRunner:
     """Runs candidates on tests and keeps every result for tables and figures."""
 
@@ -183,7 +193,13 @@ class ExperimentRunner:
             if (split, cand) in self.results:
                 continue
             start = time.perf_counter()
-            if isinstance(cand, Ensemble):
+            if isinstance(cand, Blend):
+                a, b = self.get(split, cand.no_index), self.get(split, cand.index)
+                predicted = (cand.weight * b.test["predicted"].to_numpy()
+                             + (1 - cand.weight) * a.test["predicted"].to_numpy())
+                base = a.test.drop(columns=["predicted", "suspect"])
+                res = score_predictions(cand, split, base, predicted, self.reference_cleaner, self.reference_rule)
+            elif isinstance(cand, Ensemble):
                 members = self.run(list(cand.members), split)
                 predicted = np.mean([m.test["predicted"].to_numpy() for m in members], axis=0)
                 base = members[0].test.drop(columns=["predicted", "suspect"])
@@ -206,6 +222,10 @@ class ExperimentRunner:
 
     def average(self, cand, metric="MAE", part="all") -> float:
         return float(np.mean([self.get(s, cand).scores[f"{metric}_{part}"] for s in config.FORWARD_TESTS]))
+
+    def bootstrap_one(self, split, a, b) -> dict:
+        """MAE difference a minus b on one test, with its paired day-block interval."""
+        return paired_day_bootstrap_average([(self.get(split, a).test, self.get(split, b).test)])
 
     def bootstrap(self, a: Candidate, b: Candidate) -> dict:
         """Average-MAE difference a minus b over the forward tests, with its interval."""
