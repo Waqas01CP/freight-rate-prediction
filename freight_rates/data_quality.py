@@ -149,3 +149,74 @@ def market_inputs_by_month(labelled_clean, validation_clean, rule) -> pd.DataFra
     v = validation_clean.assign(month=validation_clean["date"].dt.strftime("%Y-%m"))
     rows += [{"month": m, "file": "validation", **summarise(f, False)} for m, f in v.groupby("month")]
     return pd.DataFrame(rows).round(4)
+
+
+def _daily_relative_price(labelled_clean, rule) -> pd.DataFrame:
+    """Daily mean of each load's rate per mile over its reference rate (suspect rows out),
+    with the market inputs of the day. The reference is fitted on all labelled rows: this
+    is a description of the data, not a test."""
+    clean = labelled_clean[~rule.flag(labelled_clean)].copy()
+    clean["relative_price"] = clean[config.TARGET] / clean["distance"] / rule.reference_rpm(clean)
+    daily = clean.groupby("date").agg(
+        relative_price=("relative_price", "mean"), market_index=("market_index", "mean"),
+        market_dev_trailing=("market_dev_trailing", "mean"), market_dev_centred=("market_dev_centred", "mean"),
+    )
+    daily["month"] = daily.index.strftime("%Y-%m")
+    daily["weekday"] = daily.index.dayofweek
+    return daily
+
+
+def market_index_daily_evidence(labelled_clean, rule) -> pd.DataFrame:
+    """How the daily mean price level moves with market_index: its level against its
+    day-to-day movement. Correlations use the log of the daily relative price."""
+    d = _daily_relative_price(labelled_clean, rule)
+    lp = np.log(d["relative_price"])
+
+    def within_month(s):
+        return s - s.groupby(d["month"]).transform("mean")
+
+    weekday_price = lp.groupby(d["weekday"]).transform("mean")
+    rows = [
+        ("days", len(d)),
+        ("corr: daily price level vs daily market_index", lp.corr(d["market_index"])),
+        ("corr within month (both minus their month mean): price vs market_index",
+         within_month(lp).corr(within_month(d["market_index"]))),
+        ("corr: price vs market_index deviation, trailing 7 days", lp.corr(d["market_dev_trailing"])),
+        ("corr: price vs market_index deviation, centred 7 days", lp.corr(d["market_dev_centred"])),
+        ("corr: price minus its weekday mean vs trailing deviation",
+         (lp - weekday_price).corr(d["market_dev_trailing"])),
+        ("corr: price minus its weekday mean vs centred deviation",
+         (lp - weekday_price).corr(d["market_dev_centred"])),
+        ("std of daily market_index", d["market_index"].std()),
+        ("std of trailing deviation", d["market_dev_trailing"].std()),
+    ]
+    out = pd.DataFrame(rows, columns=["measure", "value"])
+    weekday = d.groupby("weekday")[["relative_price", "market_dev_trailing"]].mean().reset_index()
+    weekday["measure"] = "weekday " + weekday["weekday"].map(dict(enumerate(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])))
+    extra = pd.concat([
+        weekday.assign(value=weekday["relative_price"], measure=weekday["measure"] + ": mean relative price"),
+        weekday.assign(value=weekday["market_dev_trailing"], measure=weekday["measure"] + ": mean trailing deviation"),
+    ])[["measure", "value"]]
+    return pd.concat([out, extra], ignore_index=True)
+
+
+def quarter_end_evidence(labelled_clean, rule) -> pd.DataFrame:
+    """Price level in the last 7 days of each labelled quarter-end month against the rest
+    of that month and the first 7 days of the next one, with the weekday cycle divided
+    out (a 7-day block holds each weekday once; the rest of the month does not)."""
+    d = _daily_relative_price(labelled_clean, rule)
+    weekday_factor = d.groupby("weekday")["relative_price"].transform("mean") / d["relative_price"].mean()
+    level = d["relative_price"] / weekday_factor
+    rows = []
+    for month in (3, 6, 9):
+        start = pd.Timestamp(2025, month, 1)
+        last = start + pd.offsets.MonthEnd(0)
+        week_start = last - pd.Timedelta(days=config.QUARTER_END_DAYS - 1)
+        nxt = last + pd.Timedelta(days=1)
+        early = level[(level.index >= start) & (level.index < week_start)].mean()
+        final = level[(level.index >= week_start) & (level.index <= last)].mean()
+        after = level[(level.index >= nxt) & (level.index < nxt + pd.Timedelta(days=7))].mean()
+        rows.append({"quarter_end_month": start.strftime("%Y-%m"), "rest_of_month": early,
+                     "last_7_days": final, "change_pct": 100 * (final / early - 1),
+                     "first_7_days_next_month": after})
+    return pd.DataFrame(rows)

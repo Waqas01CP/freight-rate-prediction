@@ -1,4 +1,4 @@
-"""Time-based tests (D1), metrics (D2) and the paired bootstrap that defines "close" (D6).
+"""Time-based tests, metrics and the paired bootstrap that defines "close".
 
 The rule that matters most here: a test's training rows come only from months before
 its test months, and the test rows' prices are used for nothing but scoring.
@@ -98,21 +98,66 @@ def run_test(candidate: Candidate, labelled: pd.DataFrame, split: str, reference
 # ---------------------------------------------------------------------------
 # "Close": paired bootstrap of the MAE difference, resampling whole days
 # ---------------------------------------------------------------------------
-def paired_day_bootstrap(test_a: pd.DataFrame, test_b: pd.DataFrame, rounds: int = config.BOOTSTRAP_ROUNDS,
-                         seed: int = config.SEED) -> dict[str, float]:
-    """95% interval of MAE(a) - MAE(b) on the same test rows, resampling days.
-
-    Two candidates are called close when this interval contains zero: the test cannot
-    tell them apart.
-    """
+def _daily_abs_error_diff(test_a: pd.DataFrame, test_b: pd.DataFrame):
     if not test_a.index.equals(test_b.index):
         raise ValueError("bootstrap needs the same test rows for both candidates")
     diff = (test_a["predicted"] - test_a[config.TARGET]).abs() - (test_b["predicted"] - test_b[config.TARGET]).abs()
     by_day = diff.groupby(test_a["date"]).agg(["sum", "size"])
-    sums, sizes = by_day["sum"].to_numpy(), by_day["size"].to_numpy()
+    return float(diff.mean()), by_day["sum"].to_numpy(), by_day["size"].to_numpy()
+
+
+def paired_day_bootstrap(test_a: pd.DataFrame, test_b: pd.DataFrame, rounds: int = config.BOOTSTRAP_ROUNDS,
+                         seed: int = config.SEED) -> dict[str, float]:
+    """95% interval of MAE(a) - MAE(b) on the same test rows, resampling days."""
+    return paired_day_bootstrap_average([(test_a, test_b)], rounds, seed)
+
+
+def paired_day_bootstrap_average(pairs, rounds: int = config.BOOTSTRAP_ROUNDS,
+                                 seed: int = config.SEED) -> dict[str, float]:
+    """95% interval of the average over several tests of MAE(a) - MAE(b).
+
+    ``pairs`` holds one (test_a, test_b) per test: the same test rows predicted by two
+    configurations. Each round resamples whole days, with replacement, inside each
+    test separately (loads on the same day share market conditions, so their errors
+    are not independent), recomputes each test's MAE difference and averages them
+    with equal weight, as the choice rule does. Two configurations are "close" when
+    the interval contains zero: the tests cannot tell them apart.
+    """
     rng = np.random.default_rng(seed)
-    picks = rng.integers(0, len(sums), size=(rounds, len(sums)))
-    boot = sums[picks].sum(axis=1) / sizes[picks].sum(axis=1)
+    point, boot = [], np.zeros(rounds)
+    for test_a, test_b in pairs:
+        mean_diff, sums, sizes = _daily_abs_error_diff(test_a, test_b)
+        point.append(mean_diff)
+        picks = rng.integers(0, len(sums), size=(rounds, len(sums)))
+        boot += sums[picks].sum(axis=1) / sizes[picks].sum(axis=1)
+    boot /= len(pairs)
     low, high = np.percentile(boot, [2.5, 97.5])
-    return {"mae_diff": float(diff.mean()), "ci_low": float(low), "ci_high": float(high),
+    return {"mae_diff": float(np.mean(point)), "ci_low": float(low), "ci_high": float(high),
             "close": bool(low <= 0 <= high)}
+
+
+# ---------------------------------------------------------------------------
+# Where the error comes from: the day's price level, or the load itself
+# ---------------------------------------------------------------------------
+def error_decomposition(test: pd.DataFrame) -> dict[str, float]:
+    """Split the log error of rows without suspect prices into a day-level part and the rest.
+
+    log error = log(predicted / actual). Its mean over each date is the day-level part
+    (the whole day priced too high or too low); what remains is the within-day part.
+    "MAE with a perfect daily level" removes the day-level part from every prediction:
+    it is the error the model would still make if it knew each day's price level.
+    """
+    t = test[~test["suspect"]]
+    log_err = np.log(t["predicted"] / t[config.TARGET])
+    day = log_err.groupby(t["date"]).transform("mean")
+    perfect_level = t["predicted"] * np.exp(-day)
+    return {
+        "rows": len(t),
+        "log_error_std": float(log_err.std()),
+        "day_level_std": float(day.std()),
+        "within_day_std": float((log_err - day).std()),
+        "day_level_share_of_variance_pct": float(100 * day.var() / log_err.var()),
+        "mean_log_error_pct": float(100 * log_err.mean()),
+        "MAE_clean": float((t["predicted"] - t[config.TARGET]).abs().mean()),
+        "MAE_clean_with_perfect_daily_level": float((perfect_level - t[config.TARGET]).abs().mean()),
+    }

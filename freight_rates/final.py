@@ -47,13 +47,37 @@ def predict_validation(pipe: RatePipeline, validation: pd.DataFrame) -> pd.DataF
     return template
 
 
-def predict_december(pipe: RatePipeline, december: pd.DataFrame, fill: pd.DataFrame) -> pd.DataFrame:
+def december_model_inputs(december: pd.DataFrame, fill: pd.DataFrame) -> pd.DataFrame:
+    """The chart rows as the model receives them: the fixed inputs plus the D5 fills."""
     inputs = december.drop(columns=["predicted_rate"]).copy()
     inputs["market_index"] = fill["market_index"].to_numpy()
     inputs["quote_signal"] = fill["quote_signal"].to_numpy()
+    return inputs
+
+
+def predict_december(pipe: RatePipeline, december: pd.DataFrame, fill: pd.DataFrame,
+                     validation: pd.DataFrame) -> pd.DataFrame:
+    inputs = december_model_inputs(december, fill)
     # Coordinates are not in the chart file; the cleaner adds each city's coordinates
-    # as seen in the labelled data.
+    # as seen in the labelled data. The validation loads are passed as context so
+    # date-level inputs (the market_index deviation) see every Nov-Dec date.
     out = december.copy()
-    out["predicted_rate"] = np.round(pipe.predict(inputs), 2)
+    out["predicted_rate"] = np.round(pipe.predict(inputs, context=validation), 2)
     out["date"] = out["date"].dt.strftime("%Y-%m-%d")
     return out[DECEMBER_COLUMNS]
+
+
+def predict_without_quarter_end(pipe: RatePipeline, frame: pd.DataFrame, context: pd.DataFrame | None = None):
+    """Predictions from the same fitted model with the quarter-end marker set to 0.
+
+    Used only to report what the marker does to the December predictions; the
+    submitted predictions keep it.
+    """
+    from . import features
+
+    original = features.quarter_end
+    features.quarter_end = lambda dates: pd.Series(0.0, index=dates.index)
+    try:
+        return pipe.predict(frame, context)
+    finally:
+        features.quarter_end = original

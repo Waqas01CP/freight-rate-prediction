@@ -24,6 +24,15 @@ test, or all labelled rows for the final model), so a test never leaks into them
     * market_index and quote_signal: loads on the same date carry almost the same
       market_index, so a missing value is filled with that date's mean. This uses
       inputs only (never prices), so it may use the rows being predicted.
+    * market_index daily deviation (an optional model input): the date's mean index
+      minus the mean of the daily means over 7 days, one of each weekday, so it keeps
+      the day-to-day movement and the weekly cycle and removes the level. "trailing"
+      uses the date and the 6 before it; "centred" the 3 before and 3 after. Daily
+      means come from the rows being transformed, from any context rows passed in
+      (the validation loads, for the December chart) and, for dates those do not
+      cover, from the rows the cleaner was fitted on. Inputs only, never prices. A
+      date whose window is incomplete (the first 6 days of the data for trailing,
+      the first and last 3 for centred) gets 0, meaning "no deviation".
 
 ``SuspectPriceRule``
     Flags labelled rows whose price looks corrupted: the rate per mile divided by a
@@ -83,13 +92,15 @@ class InputCleaner:
         self.overall_means_ = {col: float(frame[col].mean()) for col in ("market_index", "quote_signal")}
         return self
 
-    def transform(self, frame: pd.DataFrame) -> pd.DataFrame:
+    def transform(self, frame: pd.DataFrame, context: pd.DataFrame | None = None) -> pd.DataFrame:
+        """Repair ``frame``. ``context``: extra input rows used only for daily means."""
         out = frame.copy()
         self._fill_coordinates(out)
         self._repair_distance(out)
         self._repair_weight(out)
         for col in ("market_index", "quote_signal"):
             self._fill_by_date(out, col)
+        self._market_deviation(out, context)
         return out
 
     # -- individual rules -------------------------------------------------
@@ -147,6 +158,24 @@ class InputCleaner:
         # 2) mean of the same date in the rows the cleaner was fitted on
         fitted_date = out["date"].map(self.date_means_[col])
         out[col] = out[col].fillna(same_date).fillna(fitted_date).fillna(self.overall_means_[col])
+
+
+    def _market_deviation(self, out: pd.DataFrame, context: pd.DataFrame | None) -> None:
+        own = out[["date", "market_index"]]
+        if context is not None:
+            own = pd.concat([own, context[["date", "market_index"]]])
+        daily = own.groupby("date")["market_index"].mean()
+        fitted = self.date_means_["market_index"]
+        daily = daily.combine_first(fitted[~fitted.index.isin(daily.index)]).sort_index()
+        daily = daily.asfreq("D")  # calendar days, so a window is always 7 days long
+        window = config.MARKET_DEVIATION_WINDOW_DAYS
+        means = {
+            "trailing": daily.rolling(window, min_periods=window).mean(),
+            "centred": daily.rolling(window, center=True, min_periods=window).mean(),
+        }
+        for kind, mean in means.items():
+            deviation = (daily - mean).fillna(0.0)
+            out[f"market_dev_{kind}"] = out["date"].map(deviation).to_numpy()
 
 
 def _city_coordinates(frame: pd.DataFrame) -> pd.DataFrame:

@@ -30,7 +30,7 @@ def _style(ax):
     ax.set_axisbelow(True)
 
 
-def predicted_vs_actual(test: pd.DataFrame, title: str, name="predicted_vs_actual_main_test.png"):
+def predicted_vs_actual(test: pd.DataFrame, title: str, name="predicted_vs_actual_sep_oct_test.png"):
     fig, ax = plt.subplots(figsize=(6.4, 6.0))
     normal = ~test["suspect"]
     ax.scatter(test.loc[normal, config.TARGET], test.loc[normal, "predicted"], s=4, alpha=0.35, color=MAIN,
@@ -51,7 +51,7 @@ def predicted_vs_actual(test: pd.DataFrame, title: str, name="predicted_vs_actua
 
 def error_by_week(tests: dict[str, dict[str, pd.DataFrame]], name="error_by_week.png"):
     """MAE per week (rows without suspect prices): one panel per test, one line per configuration."""
-    fig, axes = plt.subplots(1, len(tests), figsize=(11, 4.2), sharey=True)
+    fig, axes = plt.subplots(1, len(tests), figsize=(15, 4.4), sharey=True)
     colors = [MAIN, ACCENT, "#E0A458", "#5B7DB1"]
     for ax, (test_name, series) in zip(np.atleast_1d(axes), tests.items()):
         for (label, test), color in zip(series.items(), colors):
@@ -60,6 +60,7 @@ def error_by_week(tests: dict[str, dict[str, pd.DataFrame]], name="error_by_week
             weekly = err.groupby(t["date"].dt.to_period("W").dt.start_time).mean()
             ax.plot(weekly.index, weekly.to_numpy(), marker="o", markersize=3, color=color, label=label)
         ax.set_title(test_name, loc="left", fontsize=11)
+        ax.set_xlabel("Week starting")
         ax.tick_params(axis="x", rotation=35)
         _style(ax)
     np.atleast_1d(axes)[0].set_ylabel("Mean absolute error ($), suspect prices excluded")
@@ -71,14 +72,14 @@ def error_by_month(table: pd.DataFrame, name="error_by_month.png"):
     """Bar chart of MAE per test month for the chosen model and the baseline."""
     fig, ax = plt.subplots(figsize=(7.5, 4))
     pivot = table.pivot(index="month", columns="model", values="MAE_clean")
-    pivot = pivot[[c for c in ("chosen", "baseline", "trend required") if c in pivot.columns]]
+    pivot = pivot[[c for c in ("chosen", "baseline", "best with a time trend") if c in pivot.columns]]
     x = np.arange(len(pivot))
     width = 0.8 / len(pivot.columns)
     for i, (col, color) in enumerate(zip(pivot.columns, [MAIN, ACCENT, "#E0A458", "#5B7DB1"])):
         ax.bar(x + i * width - 0.4 + width / 2, pivot[col], width, color=color, label=col)
     ax.set_xticks(x, pivot.index)
     ax.set_ylabel("Mean absolute error ($)")
-    ax.set_title("Error by test month (suspect prices excluded)", loc="left", fontsize=11)
+    ax.set_title("Error by month of the three forward tests (suspect prices excluded)", loc="left", fontsize=11)
     ax.legend(frameon=False, fontsize=8)
     _style(ax)
     _save(fig, name)
@@ -202,17 +203,29 @@ def rate_per_mile_check(sep_oct: pd.DataFrame, nov_dec: pd.DataFrame, name="rate
     _save(fig, name)
 
 
-def december_chart(december: pd.DataFrame, fill: pd.DataFrame, name="december_predictions_and_inputs.png"):
+def december_chart(december: pd.DataFrame, record: pd.DataFrame, name="december_predictions_and_inputs.png"):
+    """The 31 chart predictions, with the date-level input the model uses (if any)."""
     fig, ax = plt.subplots(figsize=(9, 4))
     dates = pd.to_datetime(december["date"])
     ax.plot(dates, december["predicted_rate"], marker="o", markersize=3, color=MAIN, label="predicted rate")
     ax.set_ylabel("Predicted rate ($)", color=MAIN)
+    dev_cols = [c for c in record.columns if c.startswith("market_dev_")]
     ax2 = ax.twinx()
-    ax2.plot(dates, fill["market_index"], color=ACCENT, linestyle="--", label="market_index filled from validation")
-    ax2.set_ylabel("market_index", color=ACCENT)
-    ax.set_title("December chart rows: prediction and the filled market_index", loc="left", fontsize=11)
-    lines = ax.get_lines() + ax2.get_lines()
-    ax.legend(lines, [l.get_label() for l in lines], frameon=False, fontsize=8, loc="upper left")
+    if dev_cols:
+        ax2.plot(dates, record[dev_cols[0]], color=ACCENT, linestyle="--",
+                 label=f"market_index deviation ({dev_cols[0].removeprefix('market_dev_')} 7 days)")
+        ax2.set_ylabel("market_index deviation", color=ACCENT)
+    else:
+        ax2.plot(dates, record["market_index_filled"], color=ACCENT, linestyle="--",
+                 label="market_index filled from validation (not a model input)")
+        ax2.set_ylabel("market_index", color=ACCENT)
+    if "quarter_end_marker" in record:
+        marked = dates[record["quarter_end_marker"].to_numpy() > 0]
+        if len(marked):
+            ax.axvspan(marked.min(), marked.max(), color=MUTED, alpha=0.25, label="quarter-end marker")
+    ax.set_title("December chart rows: prediction and its date-level input", loc="left", fontsize=11)
+    handles = ax.get_lines() + ax2.get_lines() + [p for p in ax.patches]
+    ax.legend(handles, [h.get_label() for h in handles], frameon=False, fontsize=8, loc="upper left")
     ax.spines[["top"]].set_visible(False), ax2.spines[["top"]].set_visible(False)
     fig.autofmt_xdate()
     _save(fig, name)

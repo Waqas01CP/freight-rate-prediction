@@ -150,20 +150,21 @@ class BoostedModel:
 
 
 class LinearPlusBoosted:
-    """Linear model for the trend and main effects, boosting for what is left.
+    """Linear model for the main effects and any date inputs, boosting for what is left.
 
-    The boosting stage never sees the time trend, so its correction is the same in
-    any month and the linear trend carries forward into Nov and Dec.
+    The boosting stage never sees an input built from the calendar date (trend,
+    early-year or quarter-end marker), so its correction is the same in any month
+    and only the linear part decides how the date moves the price.
     """
 
     def __init__(self, features: FeatureSet, robust: bool = False):
         self.features = features
         self.robust = robust
         self.linear = LogLinearModel(features, robust)
-        self.no_trend = FeatureSet(features.market_index, features.quote_signal, trend=False)
+        self.no_dates = features.without_dates()
 
     def _design(self, frame):
-        return pd.concat([base_columns(frame), optional_columns(frame, self.no_trend)], axis=1)
+        return pd.concat([base_columns(frame), optional_columns(frame, self.no_dates)], axis=1)
 
     def fit(self, frame, y_log):
         self.linear.fit(frame, y_log)
@@ -224,7 +225,8 @@ class RatePipeline:
         self.n_model_rows_ = len(clean)
         return self
 
-    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+    def predict(self, frame: pd.DataFrame, context: pd.DataFrame | None = None) -> np.ndarray:
+        """``context``: extra input rows used only for date-level means (see cleaning.py)."""
         inputs = frame.drop(columns=[config.TARGET], errors="ignore")
-        clean = self.cleaner_.transform(inputs)
+        clean = self.cleaner_.transform(inputs, context)
         return np.exp(self.model_.predict(clean))

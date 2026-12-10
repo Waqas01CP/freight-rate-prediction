@@ -28,14 +28,38 @@ SEED = 42
 TREND_ORIGIN = "2025-01-01"
 
 # ---------------------------------------------------------------------------
-# Time-based tests (decision D1). Periods are inclusive month ranges.
+# Optional date-based inputs (each is kept only if it wins under the choice rule).
+# ---------------------------------------------------------------------------
+# Early-year marker: the labelled price level climbs through January and February
+# and is flat from March on. The marker is 1 on 1 Jan and reaches 0 on this date.
+EARLY_YEAR_END = "2025-03-01"
+# Quarter-end marker: the last days of March, June, September and December.
+QUARTER_END_DAYS = 7
+# market_index daily deviation: each date's mean index minus the mean of the daily
+# means over a 7-day window (one of each weekday), which removes the index's level.
+MARKET_DEVIATION_WINDOW_DAYS = 7
+
+# ---------------------------------------------------------------------------
+# Tests. Periods are inclusive. The three forward tests train on earlier months
+# and test on the two months after, like the real task (Jan to Oct, then Nov to Dec).
 # ---------------------------------------------------------------------------
 SPLITS = {
-    "main": {"train": ("2025-01-01", "2025-08-31"), "test": ("2025-09-01", "2025-10-31")},
-    "stability": {"train": ("2025-01-01", "2025-06-30"), "test": ("2025-07-01", "2025-08-31")},
-    # Same periods as the main test, but a set of cities is removed from training
-    # entirely and the test keeps only loads touching those cities.
+    "may_jun": {"train": ("2025-01-01", "2025-04-30"), "test": ("2025-05-01", "2025-06-30")},
+    "jul_aug": {"train": ("2025-01-01", "2025-06-30"), "test": ("2025-07-01", "2025-08-31")},
+    "sep_oct": {"train": ("2025-01-01", "2025-08-31"), "test": ("2025-09-01", "2025-10-31")},
+    # Same periods as sep_oct, but a set of cities is removed from training entirely
+    # and the test keeps only loads touching those cities. Reported, never used to choose.
     "unseen_city": {"train": ("2025-01-01", "2025-08-31"), "test": ("2025-09-01", "2025-10-31")},
+}
+FORWARD_TESTS = ["may_jun", "jul_aug", "sep_oct"]
+# The forward test closest to the task (its training data ends where it ends),
+# used for the per-load figures.
+LATEST_TEST = "sep_oct"
+TEST_LABELS = {
+    "may_jun": "Jan-Apr to May-Jun",
+    "jul_aug": "Jan-Jun to Jul-Aug",
+    "sep_oct": "Jan-Aug to Sep-Oct",
+    "unseen_city": "Unseen cities (Jan-Aug to Sep-Oct)",
 }
 # Validation has 8 cities that never appear in the labelled data, so the
 # unseen-city test holds out the same number of labelled cities.
@@ -68,9 +92,9 @@ SUSPECT_LOW_RATIO = 0.5
 MIN_GROUP_ROWS = 5
 
 # ---------------------------------------------------------------------------
-# Model comparison (decision D6).
+# Model comparison.
 # ---------------------------------------------------------------------------
-# Order of simplicity, used when two models are "close".
+# Order of simplicity, used when two configurations are "close".
 MODEL_SIMPLICITY = ["baseline", "linear", "gbm", "linear_gbm"]
 # Blocks of the paired bootstrap are whole days, because loads on the same day
 # share market conditions and their errors are correlated.

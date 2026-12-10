@@ -1,15 +1,21 @@
 """Checks that were tried and not adopted, kept so their numbers can be reproduced.
 
-    python extra_checks.py      (about 5 minutes; writes results/extra_checks.csv)
+    python extra_checks.py      (a few minutes; writes results/extra_checks*.csv)
 
 1. Gradient boosting settings: four changes to the fixed settings in config.py.
 2. Lane effects: one indicator per lane (pickup and delivery pair) in the linear part.
-3. Quarter-end ramp: prices climbed through March, June and September by 2 to 4%.
-   A calendar input (day of month / 31 in the last month of a quarter, else 0) tests
-   whether that pattern carries over from the training quarters to the test ones.
+3. Whole-month quarter-end ramp (day of month / 31 in the last month of a quarter,
+   else 0). The pipeline tests a narrower marker (the last 7 days); this is the
+   wider form tried first.
 
-Both on the main and stability tests, with suspect prices dropped and no optional
-inputs (the configuration family the pipeline chose).
+Checks 1 to 3 run on the three forward tests, for linear_gbm with suspect prices
+dropped and no optional inputs (the earlier choice, before the May-Jun test).
+
+4. What the quarter-end marker does to the December chart's last 7 days, for six
+   configurations trained on all labelled loads: gbm and linear_gbm, each with
+   quote_signal, with market_index, or with neither (all with suspect prices
+   dropped and the Jan-Feb marker).
+   Written to results/extra_checks_december_marker.csv.
 """
 
 from __future__ import annotations
@@ -23,7 +29,8 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from freight_rates import config, features, models
 from freight_rates.cleaning import InputCleaner, SuspectPriceRule
-from freight_rates.data import load_labelled
+from freight_rates.data import load_december_inputs, load_labelled, load_validation
+from freight_rates.final import december_market_fill, december_model_inputs, fit_final, predict_without_quarter_end
 from freight_rates.evaluation import run_test
 from freight_rates.features import FeatureSet
 
@@ -71,7 +78,7 @@ def main():
     rows = []
 
     def record(check, variant, model):
-        for split in ("main", "stability"):
+        for split in config.FORWARD_TESTS:
             s = run_test(models.Candidate(model, "drop", NO_INPUTS), labelled, split, ref_cleaner, ref_rule).scores
             rows.append({"check": check, "variant": variant, "model": model, "split": split,
                          "MAE_all": s["MAE_all"], "MAE_clean": s["MAE_clean"], "MAPE_pct_clean": s["MAPE_pct_clean"]})
@@ -102,6 +109,24 @@ def main():
 
     config.RESULTS_DIR.mkdir(exist_ok=True)
     pd.DataFrame(rows).round(4).to_csv(config.RESULTS_DIR / "extra_checks.csv", index=False, lineterminator="\n")
+
+    validation, december = load_validation(), load_december_inputs()
+    chart = december_model_inputs(december, december_market_fill(december, validation))
+    last_week = chart["date"].dt.day > 31 - config.QUARTER_END_DAYS
+    marker_rows = []
+    for model in ("gbm", "linear_gbm"):
+        for mi, qs in ((False, True), (True, False), (False, False)):
+            fs = FeatureSet(mi, qs, trend=False, early_year="jan_feb", quarter_end=True)
+            pipe = fit_final(models.Candidate(model, "drop", fs), labelled)
+            with_marker = pipe.predict(chart, context=validation)[last_week.to_numpy()]
+            without = predict_without_quarter_end(pipe, chart, context=validation)[last_week.to_numpy()]
+            change = 100 * (with_marker / without - 1)
+            marker_rows.append({"configuration": f"{model} | drop | {fs.name}",
+                                "mean_change_25_to_31_dec_pct": change.mean(),
+                                "min_change_pct": change.min(), "max_change_pct": change.max()})
+            print(marker_rows[-1], flush=True)
+    pd.DataFrame(marker_rows).round(4).to_csv(config.RESULTS_DIR / "extra_checks_december_marker.csv",
+                                             index=False, lineterminator="\n")
 
 
 if __name__ == "__main__":

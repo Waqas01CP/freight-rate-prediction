@@ -38,6 +38,11 @@ def test_unseen_city_split_removes_held_out_cities_from_training(labelled):
     assert touches(test, cities).all()
 
 
+def test_there_are_three_forward_tests_and_they_are_all_checked():
+    assert config.FORWARD_TESTS == ["may_jun", "jul_aug", "sep_oct"]
+    assert set(config.FORWARD_TESTS) < set(SPLITS)
+
+
 def test_held_out_cities_are_fixed_by_the_seed(labelled):
     assert held_out_cities(labelled) == held_out_cities(labelled)
 
@@ -45,6 +50,7 @@ def test_held_out_cities_are_fixed_by_the_seed(labelled):
 @pytest.mark.parametrize("split", SPLITS)
 @pytest.mark.parametrize("model", ["baseline", "linear"])
 def test_fit_sees_no_test_row_and_predict_sees_no_price(labelled, split, model, monkeypatch):
+    """Runs every test, with the date-level inputs switched on so they go through the same path."""
     seen = {}
     real_fit, real_predict = RatePipeline.fit, RatePipeline.predict
 
@@ -52,16 +58,17 @@ def test_fit_sees_no_test_row_and_predict_sees_no_price(labelled, split, model, 
         seen["fit"] = frame.copy()
         return real_fit(self, frame)
 
-    def spy_predict(self, frame):
+    def spy_predict(self, frame, *args, **kwargs):
         seen["predict_columns"] = list(frame.columns)
-        return real_predict(self, frame)
+        return real_predict(self, frame, *args, **kwargs)
 
     monkeypatch.setattr(RatePipeline, "fit", spy_fit)
     monkeypatch.setattr(RatePipeline, "predict", spy_predict)
 
     cleaner = InputCleaner().fit(labelled)
     rule = SuspectPriceRule().fit(cleaner.transform(labelled))
-    result = run_test(Candidate(model, "drop", FeatureSet(True, False)), labelled, split, cleaner, rule)
+    features = FeatureSet(True, False, market_deviation="trailing", early_year="ramp", quarter_end=True)
+    result = run_test(Candidate(model, "drop", features), labelled, split, cleaner, rule)
 
     test_start = pd.Timestamp(config.SPLITS[split]["test"][0])
     assert (seen["fit"]["date"] < test_start).all(), "a test-period row reached training"
@@ -71,7 +78,7 @@ def test_fit_sees_no_test_row_and_predict_sees_no_price(labelled, split, model, 
 
 def test_learned_values_come_from_training_rows_only(labelled):
     """Lane medians, fill values and suspect references equal those fitted on train alone."""
-    train, _ = make_split(labelled, "main")
+    train, _ = make_split(labelled, "sep_oct")
     pipe = RatePipeline(Candidate("baseline", "drop", FeatureSet(False, False))).fit(train)
     alone = InputCleaner().fit(train)
     pd.testing.assert_series_equal(pipe.cleaner_.lane_distance_, alone.lane_distance_)

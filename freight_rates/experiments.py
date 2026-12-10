@@ -1,61 +1,104 @@
-"""Runs every comparison (D1 to D6) and chooses the configuration from the numbers.
+"""Runs every configuration on every test and chooses one from the numbers.
 
 A configuration is a model, a treatment of suspect prices and a set of optional
-inputs (time trend, market_index, quote_signal). All of them are run on the three
-tests. The choice uses the two time-based tests:
+inputs. The choice rule:
 
-1. The stability test (train Jan to Jun, test Jul to Aug) vetoes. A configuration
-   is eligible only if its MAE there is not clearly worse than the best
-   configuration's: the 95% paired day-block bootstrap interval of the difference
-   must reach zero or below. This is what the stability check is for: a winner that
-   collapses on another period was lucky.
-2. The main test (train Jan to Aug, test Sep to Oct) ranks. Among eligible
-   configurations, the lowest MAE on all test rows leads.
-3. Close means simpler. Every eligible configuration whose main-test MAE is close to
-   the leader's (bootstrap interval of the difference contains zero) competes, and
-   the simplest wins: first by model (baseline, linear, gbm, linear_gbm), then by
-   number of optional inputs, then by treatment (keep, drop, robust).
+1. **Lowest average MAE.** For each configuration, average its MAE on all test rows
+   over the three forward tests (Jan-Apr to May-Jun, Jan-Jun to Jul-Aug, Jan-Aug to
+   Sep-Oct), with equal weight. The lowest average leads.
+2. **Close means simpler.** Two configurations are close when the 95% paired
+   day-block bootstrap interval of the difference in their average MAE contains
+   zero (evaluation.paired_day_bootstrap_average). The contenders are the leader
+   and every configuration close to it. A contender that another contender beats
+   (interval of the difference entirely above zero) is out: "close" is not
+   transitive, and the rule never keeps a configuration when a contender is
+   measurably better. Among the remaining contenders the simplest wins: first by
+   model (baseline, linear, gbm, linear_gbm), then by number of optional inputs,
+   then by treatment (keep, drop, robust); ties in simplicity go to the lower
+   average MAE.
 
-MAE decides because D2 says so when the three metrics disagree; every table also
-shows MAPE and RMSE, on all test rows and on rows without suspect prices, and
-records which option each metric would pick. The unseen-city test is reported for
-every configuration but not used to choose: it checks how the choice handles cities
-it has never seen.
+MAE decides when the three metrics disagree; every table also shows MAPE and RMSE,
+on all test rows and on rows without suspect prices, and which option each metric
+would pick. The unseen-city test is reported for every configuration but never used
+to choose.
+
+The configurations run in two stages, to keep the grid to what the decision needs:
+
+* Stage 1 (``candidate_grid``): 4 models x 3 treatments x every combination of time
+  trend, market_index and quote_signal (74 configurations; the baseline uses none of
+  the inputs and runs with drop and keep only).
+* Stage 2 (``new_input_grid``): the three newer inputs (market_index daily deviation,
+  early-year marker, quarter-end marker) in every combination, added to the inputs
+  of two starting points: the stage 1 choice, and the configuration chosen before
+  the third forward test existed (PREVIOUS_CHOICE). Each is run for the three learned
+  models with that starting point's treatment (51 configurations per starting point;
+  the two lists are merged if they coincide).
 """
 
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 
+import numpy as np
 import pandas as pd
 
 from . import config
-from .evaluation import paired_day_bootstrap, run_test
+from .evaluation import paired_day_bootstrap_average, run_test
 from .features import FeatureSet
 from .models import TREATMENTS, Candidate
 
 TREATMENT_SIMPLICITY = ["keep", "drop", "robust"]
 METRICS = ["MAE", "MAPE_pct", "RMSE"]
-SPLITS = ["main", "stability", "unseen_city"]
+ALL_TESTS = config.FORWARD_TESTS + ["unseen_city"]
 
-ALL_FEATURE_SETS = [FeatureSet(mi, qs, trend) for trend in (True, False) for mi in (False, True) for qs in (False, True)]
+BASE_FEATURE_SETS = [FeatureSet(mi, qs, trend) for trend in (True, False) for mi in (False, True) for qs in (False, True)]
 # The baseline uses no optional input; it is listed under the empty feature set.
 BASELINE_FEATURES = FeatureSet(False, False, trend=False)
+LEARNED_MODELS = ("linear", "gbm", "linear_gbm")
 
 
 def candidate_grid() -> list[Candidate]:
     # The baseline is a median, already robust to outliers, so "robust" would equal "keep".
     grid = [Candidate("baseline", t, BASELINE_FEATURES) for t in ("keep", "drop")]
-    for model in ("linear", "gbm", "linear_gbm"):
+    for model in LEARNED_MODELS:
         for treatment in TREATMENTS:
-            for fs in ALL_FEATURE_SETS:
+            for fs in BASE_FEATURE_SETS:
                 grid.append(Candidate(model, treatment, fs))
     return grid
 
 
+def new_input_options(base: FeatureSet) -> list[FeatureSet]:
+    """``base`` plus every combination of the three newer inputs (base itself excluded)."""
+    base = base.without_newer_inputs()
+    sets = []
+    for deviation in ("", "trailing", "centred"):
+        for early in ("", "jan_feb", "ramp"):
+            for quarter in (False, True):
+                if deviation or early or quarter:
+                    sets.append(replace(base, market_deviation=deviation, early_year=early, quarter_end=quarter))
+    return sets
+
+
+# The choice of the earlier rule (stability test vetoes, Sep-Oct test ranks), before
+# the May-Jun test was added. Kept as a starting point for the newer inputs.
+PREVIOUS_CHOICE = Candidate("linear_gbm", "drop", FeatureSet(False, False, trend=False))
+
+
+def new_input_grid(starting_points: list[Candidate]) -> list[Candidate]:
+    grid = []
+    for start in starting_points:
+        treatment = start.treatment if start.model != "baseline" else "drop"
+        for m in LEARNED_MODELS:
+            for fs in new_input_options(start.features):
+                cand = Candidate(m, treatment, fs)
+                if cand not in grid:
+                    grid.append(cand)
+    return grid
+
+
 def simplicity(c: Candidate):
-    n_inputs = int(c.features.trend) + int(c.features.market_index) + int(c.features.quote_signal)
-    return (config.MODEL_SIMPLICITY.index(c.model), n_inputs, TREATMENT_SIMPLICITY.index(c.treatment))
+    return (config.MODEL_SIMPLICITY.index(c.model), c.features.n_inputs, TREATMENT_SIMPLICITY.index(c.treatment))
 
 
 class ExperimentRunner:
@@ -75,8 +118,9 @@ class ExperimentRunner:
             start = time.perf_counter()
             res = run_test(cand, self.labelled, split, self.reference_cleaner, self.reference_rule)
             res.scores["seconds"] = round(time.perf_counter() - start, 1)
+            res.scores["configuration"] = cand.name
             self.results[(split, cand)] = res
-            self.log(f"  [{split:11s}] {cand.name:58s} MAE {res.scores['MAE_all']:8.2f}  "
+            self.log(f"  [{split:11s}] {cand.name:75s} MAE {res.scores['MAE_all']:8.2f}  "
                      f"(without suspect prices {res.scores['MAE_clean']:7.2f})")
         return [self.results[(split, c)] for c in candidates]
 
@@ -87,78 +131,72 @@ class ExperimentRunner:
     def all_scores(self) -> pd.DataFrame:
         return pd.DataFrame([r.scores for r in self.results.values()])
 
+    def average(self, cand, metric="MAE", part="all") -> float:
+        return float(np.mean([self.get(s, cand).scores[f"{metric}_{part}"] for s in config.FORWARD_TESTS]))
+
+    def bootstrap(self, a: Candidate, b: Candidate) -> dict:
+        """Average-MAE difference a minus b over the forward tests, with its interval."""
+        return paired_day_bootstrap_average([(self.get(s, a).test, self.get(s, b).test) for s in config.FORWARD_TESTS])
+
 
 def choose(runner: ExperimentRunner, candidates: list[Candidate]) -> tuple[Candidate, pd.DataFrame]:
-    """Apply the three-step rule in the module docstring. Returns the choice and the evidence."""
-    stab = {c: runner.get("stability", c) for c in candidates}
-    main = {c: runner.get("main", c) for c in candidates}
-    best_stab = min(candidates, key=lambda c: stab[c].scores["MAE_all"])
-
+    """Apply the rule in the module docstring. Returns the choice and the evidence."""
+    leader = min(candidates, key=lambda c: runner.average(c))
     rows = []
     for c in candidates:
-        b = paired_day_bootstrap(stab[c].test, stab[best_stab].test) if c != best_stab else None
-        rows.append({
-            "candidate": c, "model": c.model, "treatment": c.treatment, "features": c.features.name,
-            "main_MAE": main[c].scores["MAE_all"], "stability_MAE": stab[c].scores["MAE_all"],
-            "stability_diff_vs_best": 0.0 if b is None else b["mae_diff"],
-            "stability_ci_low": 0.0 if b is None else b["ci_low"],
-            "stability_ci_high": 0.0 if b is None else b["ci_high"],
-            "eligible": True if b is None else b["ci_low"] <= 0,
-        })
+        b = runner.bootstrap(c, leader) if c != leader else {"mae_diff": 0.0, "ci_low": 0.0, "ci_high": 0.0, "close": True}
+        row = {"candidate": c, "model": c.model, "treatment": c.treatment, "features": c.features.name}
+        for s in config.FORWARD_TESTS:
+            row[f"{s}_MAE"] = runner.get(s, c).scores["MAE_all"]
+        row["average_MAE"] = runner.average(c)
+        row["average_MAE_clean"] = runner.average(c, part="clean")
+        row["unseen_city_MAE"] = runner.get("unseen_city", c).scores["MAE_all"]
+        row.update(diff_vs_leader=b["mae_diff"], ci_low=b["ci_low"], ci_high=b["ci_high"], close_to_leader=b["close"])
+        rows.append(row)
     table = pd.DataFrame(rows)
-    eligible = table[table["eligible"]]
-    leader = eligible.loc[eligible["main_MAE"].idxmin(), "candidate"]
-
-    close, diffs = [], {}
-    for c in eligible["candidate"]:
-        b = paired_day_bootstrap(main[c].test, main[leader].test) if c != leader else \
-            {"mae_diff": 0.0, "ci_low": 0.0, "ci_high": 0.0, "close": True}
-        diffs[c] = b
-        if b["close"]:
-            close.append(c)
-    chosen = min(close, key=simplicity)
-
-    table["main_diff_vs_leader"] = table["candidate"].map(lambda c: diffs.get(c, {}).get("mae_diff"))
-    table["main_ci_low"] = table["candidate"].map(lambda c: diffs.get(c, {}).get("ci_low"))
-    table["main_ci_high"] = table["candidate"].map(lambda c: diffs.get(c, {}).get("ci_high"))
-    table["close_to_leader"] = table["candidate"].isin(close)
-    table["main_leader"] = table["candidate"] == leader
+    close = list(table.loc[table["close_to_leader"], "candidate"])
+    beaten_by = {c: [other for other in close if other != c and runner.bootstrap(c, other)["ci_low"] > 0]
+                 for c in close}
+    remaining = [c for c in close if not beaten_by[c]]
+    chosen = min(remaining, key=lambda c: (simplicity(c), runner.average(c)))
+    table["beaten_by_a_contender"] = table["candidate"].map(
+        lambda c: "; ".join(o.name for o in beaten_by.get(c, [])))
+    table["leader"] = table["candidate"] == leader
     table["chosen"] = table["candidate"] == chosen
-    table = table.sort_values(["eligible", "main_MAE"], ascending=[False, True])
+    table = table.sort_values("average_MAE")
     return chosen, table.drop(columns="candidate")
 
 
 def decision_table(runner: ExperimentRunner, options: dict[str, Candidate], chosen: Candidate,
                    option_name: str) -> pd.DataFrame:
-    """One row per option of a decision, others held at the chosen configuration.
+    """One row per option of a decision, other choices held at the chosen configuration.
 
-    Columns: every metric on all rows and without suspect prices for the three tests,
-    the bootstrap comparison with the chosen option on the main test, and which option
-    each metric would pick on the main test.
+    Columns: every metric on all rows and without suspect prices, for each test and
+    averaged over the forward tests; the bootstrap comparison of the average MAE with
+    the chosen option; which option each metric's average would pick.
     """
     rows = []
     for label, cand in options.items():
         row = {option_name: label, "configuration": cand.name, "chosen": cand == chosen}
-        for split in SPLITS:
+        for m in METRICS:
+            for part in ("all", "clean"):
+                row[f"average_{m}_{part}"] = runner.average(cand, m, part)
+        for split in ALL_TESTS:
             s = runner.get(split, cand).scores
             for m in METRICS:
                 for part in ("all", "clean"):
                     row[f"{split}_{m}_{part}"] = s[f"{m}_{part}"]
-        if cand != chosen:
-            b = paired_day_bootstrap(runner.get("main", cand).test, runner.get("main", chosen).test)
-            row.update(main_MAE_diff_vs_chosen=b["mae_diff"], main_ci_low=b["ci_low"], main_ci_high=b["ci_high"],
-                       main_close_to_chosen=b["close"])
-        else:
-            row.update(main_MAE_diff_vs_chosen=0.0, main_ci_low=0.0, main_ci_high=0.0, main_close_to_chosen=True)
+        b = runner.bootstrap(cand, chosen) if cand != chosen else {"mae_diff": 0.0, "ci_low": 0.0, "ci_high": 0.0, "close": True}
+        row.update(average_MAE_diff_vs_chosen=b["mae_diff"], ci_low=b["ci_low"], ci_high=b["ci_high"],
+                   close_to_chosen=b["close"])
         rows.append(row)
     table = pd.DataFrame(rows)
-    for split in ("main", "stability"):
-        for m in METRICS:
-            table[f"{split}_lowest_{m}"] = table[f"{split}_{m}_all"] == table[f"{split}_{m}_all"].min()
+    for m in METRICS:
+        table[f"lowest_average_{m}"] = table[f"average_{m}_all"] == table[f"average_{m}_all"].min()
     return table
 
 
-def metrics_agree(table: pd.DataFrame, split: str = "main") -> bool:
-    """True when MAE, MAPE and RMSE on all test rows pick the same option."""
-    winners = {tuple(table.index[table[f"{split}_lowest_{m}"]]) for m in METRICS}
+def metrics_agree(table: pd.DataFrame) -> bool:
+    """True when the average MAE, MAPE and RMSE on all test rows pick the same option."""
+    winners = {tuple(table.index[table[f"lowest_average_{m}"]]) for m in METRICS}
     return len(winners) == 1
