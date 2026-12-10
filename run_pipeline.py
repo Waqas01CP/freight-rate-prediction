@@ -15,7 +15,7 @@ Steps:
     against recent prices, the error split and the figures.
  6. Write results/RESULTS.md, a readable summary of all of the above.
 
-Runtime is about 30 to 50 minutes on a laptop (results/run_log.txt), most of it in step 2.
+Runtime is about 25 to 50 minutes on a laptop (results/run_log.txt), most of it in step 2.
 """
 
 from __future__ import annotations
@@ -111,6 +111,7 @@ def main():
     save(monthly, "data_quality_market_inputs_by_month.csv")
     save(data_quality.market_index_daily_evidence(labelled_clean, ref_rule), "data_quality_market_index_daily.csv")
     save(data_quality.quarter_end_evidence(labelled_clean, ref_rule), "data_quality_quarter_end.csv")
+    save(data_quality.quarter_end_march_only(labelled), "data_quality_quarter_end_march_only.csv")
     save(data_quality.quote_signal_evidence(labelled_clean, validation_clean, ref_rule), "evidence_quote_signal.csv")
     save(data_quality.other_claims_evidence(labelled_clean, validation_clean, ref_rule), "evidence_other_claims.csv")
     shift_summary, shift_importance = shift_check(labelled_clean, validation_clean)
@@ -157,17 +158,17 @@ def main():
     first_choice, _, _ = choose(runner, stage1 + stage2)
     log(f"Choice after stage 2: {first_choice.name}")
 
-    stage4 = [c for c in broader_grid(first_choice) if c not in stage1 + stage2]
+    stage3 = [c for c in broader_grid(first_choice) if c not in stage1 + stage2]
     for split in ALL_TESTS:
-        log(f"Stage 4: {len(stage4)} configurations (history, recency) on the {split} test")
-        runner.run(stage4, split)
+        log(f"Stage 3: {len(stage3)} configurations (history, recency) on the {split} test")
+        runner.run(stage3, split)
 
     # ------------------------------------------------------------------ 3. choice
     # Steps 1 to 4 of the rule are repeated until no configuration is run that is not
     # already in the pool (the decision tables and step 4 may run new ones). The same
     # rule with market_index's level also excluded runs alongside: it gives the
     # no-index member of the final blend (step 6), and its runs join the pool too.
-    pool = stage1 + stage2 + stage4
+    pool = stage1 + stage2 + stage3
     for round_ in range(1, MAX_CHOICE_ROUNDS + 1):
         rule_choice, selection, contenders = choose(runner, pool)
         single, earn_steps = earn_its_place(runner, rule_choice)
@@ -184,7 +185,7 @@ def main():
     else:
         log(f"The choice did not settle within {MAX_CHOICE_ROUNDS} rounds; the last round is reported")
 
-    stage_of = {c: 1 if c in stage1 else 2 if c in stage2 else 4 if c in stage4 else 3 for c in pool}
+    stage_of = {c: 1 if c in stage1 else 2 if c in stage2 else 3 if c in stage3 else 4 for c in pool}
     selection.insert(0, "stage", [stage_of[c] for c in _candidates(selection, pool)])
     save(selection, "selection.csv")
     save(earn_steps, "earn_its_place.csv")
@@ -353,6 +354,40 @@ def main():
     save(coords, "december_coordinates_used.csv", round_to=5)
     log(f"Wrote {config.PREDICTIONS_CSV.name} ({len(predictions):,} rows) and {config.DECEMBER_CSV.name}")
 
+    # Report only, nothing submitted changes. (1) What the weight decision moves in the
+    # final predictions. (2) The gap between the members (no-index minus index, mean
+    # log error) as more low-index months enter training: on the tests, and in the
+    # final fit, which has seen September and October.
+    v_index, v_no = final.index_.predict(validation), final.no_index_.predict(validation)
+    c_index = final.index_.predict(chart_inputs, context=validation)
+    c_no = final.no_index_.predict(chart_inputs, context=validation)
+    chosen_v, chosen_c = weight * v_index + (1 - weight) * v_no, weight * c_index + (1 - weight) * c_no
+    effect_rows = []
+    for w in (0.0, 0.5, 0.7, 1.0):
+        v = w * v_index + (1 - w) * v_no
+        c = w * c_index + (1 - w) * c_no
+        dv, dc = 100 * (v / chosen_v - 1), 100 * (c / chosen_c - 1)
+        effect_rows.append({"weight_on_index": w, "against_weight": weight,
+                            "validation_signed_median_pct": np.median(dv), "validation_signed_mean_pct": dv.mean(),
+                            "validation_absolute_median_pct": np.median(np.abs(dv)),
+                            "validation_absolute_p95_pct": np.percentile(np.abs(dv), 95),
+                            "validation_absolute_max_pct": np.abs(dv).max(),
+                            "december_chart_mean_change_dollars": (c - chosen_c).mean(),
+                            "december_chart_mean_change_pct": dc.mean()})
+    save(pd.DataFrame(effect_rows), "check_weight_effect_on_predictions.csv")
+    gap_rows = []
+    for split in REPORT_TESTS:
+        i = error_decomposition(runner.get(split, index_member).test)["mean_log_error_pct"]
+        n = error_decomposition(runner.get(split, no_index_member).test)["mean_log_error_pct"]
+        gap_rows.append({"where": split, "trained_on": " to ".join(config.SPLITS[split]["train"]),
+                         "index_member_mean_log_error_pct": i, "no_index_member_mean_log_error_pct": n,
+                         "gap_no_index_minus_index_pct": n - i})
+    for where, a, b in (("final fit: 12,000 validation loads", v_no, v_index),
+                        ("final fit: 31 December chart rows", c_no, c_index)):
+        gap_rows.append({"where": where, "trained_on": "2025-01-01 to 2025-10-31",
+                         "gap_no_index_minus_index_pct": 100 * np.log(a / b).mean()})
+    save(pd.DataFrame(gap_rows), "check_member_gap.csv")
+
     # ------------------------------------------------------------------ 5. checks and figures
     sep_oct = labelled_clean[in_period(labelled_clean, ("2025-09-01", "2025-10-31"))]
     sep_oct = sep_oct[~ref_rule.flag(sep_oct)]
@@ -386,9 +421,9 @@ def main():
         "inputs": _inputs_used(final_choice), "stage_1_choice": stage1_choice.name,
         "trained_on_rows": final.n_fit_rows_, "rows_used_after_treatment": final.n_model_rows_,
         "suspect_rows_in_training": final.n_suspect_in_fit_, "configurations_compared": len(pool),
-        "configurations_by_stage": {"stage_1": len(stage1), "stage_2": len(stage2), "stage_4": len(stage4),
-                                    "stage_3_added_by_tables_and_elimination":
-                                        len(pool) - len(stage1) - len(stage2) - len(stage4)},
+        "configurations_by_stage": {"stage_1": len(stage1), "stage_2": len(stage2), "stage_3": len(stage3),
+                                    "stage_4_added_by_tables_and_elimination":
+                                        len(pool) - len(stage1) - len(stage2) - len(stage3)},
     }
     write_json("chosen_configuration.json", chosen_record)
     write_results_markdown(

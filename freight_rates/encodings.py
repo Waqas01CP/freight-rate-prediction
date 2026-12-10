@@ -16,7 +16,10 @@ These are learned from prices, so two rules prevent leakage:
 * Only the training rows of a test (or all labelled rows for the final model) are
   used to build the tables applied to test or validation rows.
 * A training row never sees its own price: its encoding comes from a table built on
-  the other folds of a 5-fold split of the training rows (out-of-fold). An in-fold
+  the other folds of a 5-fold split of the training rows (out-of-fold). The folds are
+  shuffled within the training window, so a training row's encoding can draw on
+  prices from later in that window, while a test row's uses only earlier months. The
+  size of that difference is not measured. An in-fold
   encoding would include the row's own price, let the model learn to trust it, and
   flatter every test.
 """

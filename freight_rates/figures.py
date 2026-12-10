@@ -234,7 +234,7 @@ def december_chart(december: pd.DataFrame, record: pd.DataFrame, name="december_
 def blend_weight_curve(curve: pd.DataFrame, chosen: float, name="blend_weight_curve.png"):
     """MAE (all rows) of the final blend at every weight on the index member."""
     fig, ax = plt.subplots(figsize=(11, 4.6))
-    lines = [("sep_oct_MAE", "Sep-Oct", MAIN, "-"), ("oct_after_sep_MAE", "Jan-Sep to Oct (report only)", MAIN, "--"),
+    lines = [("sep_oct_MAE", "Sep-Oct (used to set the weight)", MAIN, "-"), ("oct_after_sep_MAE", "Jan-Sep to Oct (used to set the weight)", MAIN, "--"),
              ("oct_skip_sep_MAE", "Jan-Aug to Oct (report only)", MAIN, ":"),
              ("unseen_city_MAE", "Unseen cities", "#5B7DB1", "-"),
              ("three_test_average_MAE", "Average of the three forward tests", ACCENT, "-")]

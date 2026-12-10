@@ -9,16 +9,23 @@ which predicts slightly too high there. The final model is
 
     price = w x index member + (1 - w) x no-index member
 
-with w chosen by a criterion fixed before any blend was evaluated:
+How w was set, and what that means. This is a judgement, not a pre-registered rule.
+The members' errors on Sep-Oct were known before the criterion below was written, and
+one 50/50 blend of two single models had already been evaluated. The two deciding
+tests (config.WEIGHT_DECIDING_TESTS: Sep-Oct and Jan-Sep to Oct) were chosen because
+their market_index level (Sep-Oct mean 0.926) matches Nov-Dec's (0.927). The criterion,
+written then and applied by ``choose_weight``:
 
     w = 0.5, unless another weight in (0, 0.25, 0.5, 0.75, 1) is measurably better than
-    0.5 on every weight-deciding test (config.WEIGHT_DECIDING_TESTS: Sep-Oct and
-    Jan-Sep to Oct). Measurably better: the 95% paired day-block bootstrap interval of
-    MAE(weight) minus MAE(0.5) lies entirely below zero. If several weights qualify, the
-    one with the lowest mean MAE on the deciding tests wins.
+    0.5 on both deciding tests. Measurably better: the 95% paired day-block bootstrap
+    interval of MAE(weight) minus MAE(0.5) lies entirely below zero. If several weights
+    qualify, the one with the lowest mean MAE on the deciding tests wins.
 
-The cost is reported, not hidden: a lower weight on the index member gives up accuracy
-on May-Jun, when the index peaked (blend_by_weight.csv, blend_weight_curve.csv).
+So the scores of the deciding tests are in-sample for w. The rule's own answer, without
+this step, is the index member alone; the three-test average would prefer w near 0.7.
+Both, and the cost of 0.25 against them, are reported (blend_by_weight*.csv,
+blend_weight_curve.csv), together with what the weight changes in the final
+predictions (check_weight_effect_on_predictions.csv).
 """
 
 from __future__ import annotations

@@ -1,0 +1,5 @@
+weight_on_index,against_weight,validation_signed_median_pct,validation_signed_mean_pct,validation_absolute_median_pct,validation_absolute_p95_pct,validation_absolute_max_pct,december_chart_mean_change_dollars,december_chart_mean_change_pct
+0.0,0.25,0.2648,0.249,0.2701,0.5659,1.994,3.0716,0.368
+0.5,0.25,-0.2648,-0.249,0.2701,0.5659,1.994,-3.0716,-0.368
+0.7,0.25,-0.4766,-0.4482,0.4861,1.0186,3.5892,-5.5289,-0.6624
+1.0,0.25,-0.7944,-0.7471,0.8102,1.6976,5.982,-9.2148,-1.1041

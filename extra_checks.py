@@ -2,7 +2,10 @@
 
     python extra_checks.py      (a few minutes; writes results/extra_checks.csv)
 
-1. Gradient boosting settings: four changes to the fixed settings in config.py.
+1. Gradient boosting settings: four changes to the fixed settings in config.py,
+   tried on a plain reference configuration only (below), not on the models in the
+   final blend, so it shows the settings are not fragile there, not that they are
+   best for the final models.
 2. Lane effects: one indicator per lane (pickup and delivery pair) in the linear part.
 3. Whole-month quarter-end ramp (day of month / 31 in the last month of a quarter,
    else 0). The pipeline tests a narrower marker (the last 7 days); this is the

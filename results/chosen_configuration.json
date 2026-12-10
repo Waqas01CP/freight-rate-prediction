@@ -26,7 +26,7 @@
   "configurations_by_stage": {
     "stage_1": 50,
     "stage_2": 100,
-    "stage_4": 8,
-    "stage_3_added_by_tables_and_elimination": 28
+    "stage_3": 8,
+    "stage_4_added_by_tables_and_elimination": 28
   }
 }

@@ -6,7 +6,7 @@ inputs (plus training options such as recency weighting). The rule:
 1. **Pool.** Every configuration that was run. Raw quote_signal is run as evidence
    but is not eligible: its daily level rises with the price in the last month of
    every labelled quarter and is flat in Nov-Dec, so a gain measured through it may
-   not carry over (README section 4). Its within-day part is eligible.
+   not carry over (README, "Two exceptions"). Its within-day part is eligible.
 2. **Lowest average MAE.** For each eligible configuration, average its MAE on all
    test rows over the three forward tests (Jan-Apr to May-Jun, Jan-Jun to Jul-Aug,
    Jan-Aug to Sep-Oct), with equal weight. The lowest average leads.
@@ -43,9 +43,9 @@ Stages (to keep the grid to what the decisions need):
   combination of quote_signal (none, raw, within-day), market_index (none, as given,
   as given plus its trailing daily deviation), early-year marker (none, Jan-Feb,
   ramp) and quarter-end marker.
-* Stage 4 (``broader_grid``): lane and city history and recency weighting, added to
+* Stage 3 (``broader_grid``): lane and city history and recency weighting, added to
   the first choice's inputs for gbm and linear_gbm.
-* Stage 3: configurations run by the decision tables and by step 4. Every
+* Stage 4: configurations run by the decision tables and by step 4. Every
   configuration run joins the pool, and the choice is repeated until nothing new runs.
 """
 

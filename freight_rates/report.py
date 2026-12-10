@@ -28,7 +28,7 @@ def md_table(frame: pd.DataFrame, digits: int = 2) -> str:
             return f"{v:,.{digits}f}"
         if isinstance(v, int):
             return f"{v:,}"
-        return str(v)
+        return str(v).replace("|", "\\|")
 
     cols = list(frame.columns)
     lines = ["| " + " | ".join(cols) + " |", "|" + "|".join("---" for _ in cols) + "|"]
@@ -71,6 +71,12 @@ def write_results_markdown(path, *, runner, final_choice, single, rule_choice, w
     criterion, by_weight = read("blend_weight_criterion.csv"), read("blend_by_weight.csv")
     by_weight_avg, curve = read("blend_by_weight_three_test_average.csv"), read("blend_weight_curve.csv")
     member_check, final_metrics = read("blend_no_index_member_check.csv"), read("final_model_metrics.csv")
+    weight_effect, member_gap = read("check_weight_effect_on_predictions.csv"), read("check_member_gap.csv")
+    march_only = read("data_quality_quarter_end_march_only.csv")
+    role = {"may_jun": "chooses configurations", "jul_aug": "chooses configurations",
+            "sep_oct": "chooses configurations; sets the weight", "oct_after_sep": "sets the weight",
+            "oct_skip_sep": "report only", "unseen_city": "report only", "three-test average": ""}
+    final_metrics.insert(1, "role", final_metrics["test"].map(role).fillna(""))
     qs_evidence, other_evidence = read("evidence_quote_signal.csv"), read("evidence_other_claims.csv")
 
     headline = []
@@ -107,6 +113,12 @@ def write_results_markdown(path, *, runner, final_choice, single, rule_choice, w
       "the three forward tests, which is what the choice rule uses.")
     w("- **Diff** columns: a configuration's average MAE minus another's, with the 95% interval of a paired "
       "bootstrap that resamples whole days inside each test (2,000 rounds).")
+    w("- **Close**: two configurations whose difference in average MAE has an interval containing zero, so the "
+      "tests cannot tell them apart. **Contenders**: the configuration with the lowest average MAE and every "
+      "configuration close to it.")
+    w("- **Earns its place**: an optional input is kept only if removing it makes the average MAE measurably worse.")
+    w("- **Index member**: the average of the contenders chosen with market_index allowed (the choice rule's own "
+      "result). **No-index member**: the same with market_index's level excluded. The final model blends the two.")
     w("")
     w("## Final model")
     w("")
@@ -120,8 +132,8 @@ def write_results_markdown(path, *, runner, final_choice, single, rule_choice, w
       f"with suspect prices, {chosen_record['rows_used_after_treatment']:,} used by each model.")
     st = chosen_record["configurations_by_stage"]
     w(f"- {chosen_record['configurations_compared']} configurations in the pool: stage 1 {st['stage_1']}, stage 2 "
-      f"{st['stage_2']}, stage 4 {st['stage_4']}, stage 3 (run by the decision tables and by step 4) "
-      f"{st['stage_3_added_by_tables_and_elimination']}.")
+      f"{st['stage_2']}, stage 3 {st['stage_3']}, stage 4 (run later by the decision tables and by step 4) "
+      f"{st['stage_4_added_by_tables_and_elimination']}.")
     w("- **The scores are optimistic.** The members were chosen as the best of many configurations whose scores "
       "differ by less than the tests' noise, and the blend weight was chosen on tests that share September and "
       "October data, so part of the lead is luck that will not repeat (see the leave-one-test-out table).")
@@ -134,6 +146,8 @@ def write_results_markdown(path, *, runner, final_choice, single, rule_choice, w
       "(Spotter's metric is unknown).")
     w("")
     w(md_table(final_metrics))
+    w("")
+    w("Sep-Oct and Jan-Sep to Oct set the blend weight, so their rows are in-sample for it.")
     w("")
     w("## Headline numbers")
     w("")
@@ -164,7 +178,10 @@ def write_results_markdown(path, *, runner, final_choice, single, rule_choice, w
     w("")
     w(f"Held-out cities in the unseen-city test (seed {config.SEED}): {', '.join(cities)}. Everything a model learns "
       "(repair values, lane medians, suspect-price references, history encodings, scalers, encodings, weights) is "
-      "fitted on the training part of each test only.")
+      "fitted on the training part of each test only. One caveat: the out-of-fold lane and city history of a "
+      "training row uses shuffled folds within the training window, so it can draw on prices from later in that "
+      "window, while a test row's history uses only earlier months. The size of this effect is not measured; two "
+      "of the six index-member configurations use history.")
     w("")
     w("## How the configuration was chosen")
     w("")
@@ -184,8 +201,8 @@ def write_results_markdown(path, *, runner, final_choice, single, rule_choice, w
     w("5. **Averaging.** The average of the contenders' predictions counts as one more configuration, more complex "
       "than any single one; it replaces the result of step 4 only if it measurably beats it.")
     w("6. **Blend.** The result of steps 1 to 5 (the index member) is blended with the result of the same rule with "
-      "market_index's level excluded (the no-index member), at a weight fixed by a criterion stated in advance "
-      "(see Step 6 below).")
+      "market_index's level excluded (the no-index member). The weight is a judgement made after the members' "
+      "Sep-Oct errors were known (see Step 6 below).")
     w("7. The unseen-city test and the two October checks are reported and never used to choose (except that the "
       "Jan-Sep to Oct check is one of the two tests the blend weight criterion uses). Steps 1 to 4 repeat until no "
       "new configuration is run.")
@@ -218,10 +235,14 @@ def write_results_markdown(path, *, runner, final_choice, single, rule_choice, w
     w("")
     w("Why: the rule's result (index member) relies on market_index's level, the input whose behaviour differs most "
       "in Nov-Dec (shift check below). On the tests whose index level is closest to Nov-Dec's (Sep-Oct and Jan-Sep "
-      "to Oct) it predicts too low, and the no-index member slightly too high. The weight on the index member was "
-      "fixed by a criterion stated before any blend was evaluated: 0.5, unless another weight of 0, 0.25, 0.75 or 1 "
-      "is measurably better than 0.5 on both Sep-Oct and Jan-Sep to Oct (interval of the MAE difference entirely "
-      "below zero); if several qualify, the lowest mean MAE on those two tests. Evidence "
+      "to Oct) it predicts too low, and the no-index member slightly too high. The weight is a judgement, not a "
+      "pre-registered rule: the members' Sep-Oct errors were known, and one 50/50 blend of two single models had "
+      "been evaluated, before the criterion was written. The deciding tests are Sep-Oct and Jan-Sep to Oct because "
+      "their market_index level (Sep-Oct mean 0.926) matches Nov-Dec's (0.927). The criterion: 0.5, unless another "
+      "weight of 0, 0.25, 0.75 or 1 is measurably better than 0.5 on both deciding tests (interval of the MAE "
+      "difference entirely below zero); if several qualify, the lowest mean MAE on those two tests. Their scores are "
+      "therefore in-sample for the weight. The rule's own answer without this step is the index member alone "
+      "(headline table); the three-test average would prefer a weight near 0.7 (weight curve below). Evidence "
       "(blend_weight_criterion.csv):")
     w("")
     w(md_table(criterion))
@@ -250,10 +271,26 @@ def write_results_markdown(path, *, runner, final_choice, single, rule_choice, w
                   "three_test_average_minus_chosen", "three_test_average_ci_low", "three_test_average_ci_high"]
     w(md_table(curve[curve_cols]))
     w("")
-    w("The no-index member is the average of the contenders of the rule without market_index's level. Inside the "
-      "blend at the chosen weight, against using that rule's single winner instead (blend_no_index_member_check.csv):")
+    w("The no-index member is a judgement, not a rule result. It averages the contenders of the rule without "
+      "market_index's level, like the index member; but rule step 5 would keep that rule's single winner, because "
+      "the average does not measurably beat it on the three-test average (last row below). The average was "
+      "preferred for its Nov-Dec-like rows (Sep-Oct and the October checks). Inside the blend at the chosen weight, "
+      "against using the single winner instead (blend_no_index_member_check.csv; the unseen-city row is reported, "
+      "not a reason):")
     w("")
     w(md_table(member_check))
+    w("")
+    w("What the weight changes in the final predictions: each weight against the chosen one, on the 12,000 "
+      "validation loads and the 31 December chart rows (check_weight_effect_on_predictions.csv):")
+    w("")
+    w(md_table(weight_effect, 3))
+    w("")
+    w("The gap between the members (no-index minus index, mean log error in %, rows without suspect prices) shrinks "
+      "as more low-index months enter training. The final fit has seen September and October, so the Sep-Oct gap "
+      "and bias are an upper bound for it. For the final fit there are no prices, so its gap is the mean log ratio "
+      "of the two members' predictions (check_member_gap.csv):")
+    w("")
+    w(md_table(member_gap, 3))
     w("")
     titles = {
         "models": ("model", "Models"),
@@ -316,6 +353,15 @@ def write_results_markdown(path, *, runner, final_choice, single, rule_choice, w
     w(md_table(mi_daily, 4))
     w("")
     w("### Quarter ends, weekday cycle divided out (data_quality_quarter_end.csv)")
+    w("")
+    w("These use all labelled months, including the June and September quarter ends inside test periods, and the "
+      "marker's existence and 7-day width were found from them; so its measured value in the tests is partly "
+      "in-sample. March is the one quarter end every forward test trains on. Measured with the cleaner, lane "
+      "references and weekday cycle fitted on January to April only (data_quality_quarter_end_march_only.csv):")
+    w("")
+    w(md_table(march_only, 4))
+    w("")
+    w("All months:")
     w("")
     w(md_table(quarter, 4))
     w("")

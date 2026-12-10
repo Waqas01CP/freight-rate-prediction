@@ -614,7 +614,7 @@ Stage 2: 100 configurations on the unseen_city test
   [unseen_city] linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quote_within_day MAE   132.46  (without suspect prices   74.13)
   [unseen_city] linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day MAE   127.73  (without suspect prices   69.37)
 Choice after stage 2: gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end
-Stage 4: 8 configurations (history, recency) on the may_jun test
+Stage 3: 8 configurations (history, recency) on the may_jun test
   [may_jun    ] gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history MAE   112.51  (without suspect prices   58.88)
   [may_jun    ] gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180 MAE   112.39  (without suspect prices   58.75)
   [may_jun    ] gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency365 MAE   112.36  (without suspect prices   58.71)
@@ -623,7 +623,7 @@ Stage 4: 8 configurations (history, recency) on the may_jun test
   [may_jun    ] linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180 MAE   105.57  (without suspect prices   51.87)
   [may_jun    ] linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency365 MAE   105.36  (without suspect prices   51.66)
   [may_jun    ] linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 MAE   104.21  (without suspect prices   50.48)
-Stage 4: 8 configurations (history, recency) on the jul_aug test
+Stage 3: 8 configurations (history, recency) on the jul_aug test
   [jul_aug    ] gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history MAE    92.48  (without suspect prices   40.31)
   [jul_aug    ] gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180 MAE    92.73  (without suspect prices   40.55)
   [jul_aug    ] gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency365 MAE    92.86  (without suspect prices   40.70)
@@ -632,7 +632,7 @@ Stage 4: 8 configurations (history, recency) on the jul_aug test
   [jul_aug    ] linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180 MAE    98.17  (without suspect prices   45.99)
   [jul_aug    ] linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency365 MAE    98.71  (without suspect prices   46.54)
   [jul_aug    ] linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 MAE    97.27  (without suspect prices   45.07)
-Stage 4: 8 configurations (history, recency) on the sep_oct test
+Stage 3: 8 configurations (history, recency) on the sep_oct test
   [sep_oct    ] gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history MAE   112.58  (without suspect prices   56.76)
   [sep_oct    ] gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180 MAE   111.86  (without suspect prices   56.04)
   [sep_oct    ] gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency365 MAE   112.38  (without suspect prices   56.52)
@@ -641,7 +641,7 @@ Stage 4: 8 configurations (history, recency) on the sep_oct test
   [sep_oct    ] linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180 MAE   115.98  (without suspect prices   60.26)
   [sep_oct    ] linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency365 MAE   118.55  (without suspect prices   62.86)
   [sep_oct    ] linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180 MAE   115.27  (without suspect prices   59.58)
-Stage 4: 8 configurations (history, recency) on the unseen_city test
+Stage 3: 8 configurations (history, recency) on the unseen_city test
   [unseen_city] gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history MAE   128.62  (without suspect prices   70.25)
   [unseen_city] gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180 MAE   124.95  (without suspect prices   66.50)
   [unseen_city] gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency365 MAE   125.66  (without suspect prices   67.20)
@@ -943,4 +943,4 @@ decision_history_and_recency: average MAE, MAPE and RMSE agree: True
   [oct_skip_sep] gbm | drop | trend+market_index                                             MAE   112.48  (without suspect prices   52.05)
 Training the final configuration on all labelled loads (Jan to Oct 2025)
 Wrote validation_predictions.csv (12,000 rows) and december_chart_inputs.csv
-Finished in 1579 s
+Finished in 1719 s

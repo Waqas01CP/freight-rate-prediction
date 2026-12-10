@@ -229,7 +229,7 @@ def _weekday_adjusted_level(labelled_clean, rule) -> pd.Series:
 
 
 def quote_signal_evidence(labelled_clean, validation_clean, rule) -> pd.DataFrame:
-    """Measurements behind the decision to exclude raw quote_signal (README section 4)."""
+    """Measurements behind the decision to exclude raw quote_signal (README, "Two exceptions")."""
     rows = []
     level = _weekday_adjusted_level(labelled_clean, rule)
     for name, frame in (("labelled", labelled_clean), ("Nov-Dec", validation_clean)):
@@ -289,3 +289,28 @@ def other_claims_evidence(labelled_clean, validation_clean, rule) -> pd.DataFram
         for name, frame in (("labelled", labelled_clean), ("Nov-Dec", validation_clean)):
             rows.append({"measure": f"{name}: share {eq} (%)", "value": 100 * (frame["equipment"] == eq).mean()})
     return pd.DataFrame(rows)
+
+
+def quarter_end_march_only(labelled) -> pd.DataFrame:
+    """The March quarter end measured with nothing from later months.
+
+    March is the one quarter end inside every forward test's training window. Here the
+    cleaner, the suspect-price rule (lane reference rates) and the weekday cycle are
+    all fitted on January to April rows only, the training window of the earliest
+    forward test, so no June or September price enters the measurement.
+    """
+    window = labelled[labelled["date"] < pd.Timestamp("2025-05-01")]
+    cleaner = InputCleaner().fit(window)
+    clean = cleaner.transform(window)
+    rule = SuspectPriceRule().fit(clean)
+    d = _daily_relative_price(clean, rule)
+    weekday_factor = d.groupby("weekday")["relative_price"].transform("mean") / d["relative_price"].mean()
+    level = d["relative_price"] / weekday_factor
+    start, last = pd.Timestamp(2025, 3, 1), pd.Timestamp(2025, 3, 31)
+    week_start = last - pd.Timedelta(days=config.QUARTER_END_DAYS - 1)
+    early = level[(level.index >= start) & (level.index < week_start)].mean()
+    final = level[(level.index >= week_start) & (level.index <= last)].mean()
+    after = level[(level.index >= pd.Timestamp(2025, 4, 1)) & (level.index < pd.Timestamp(2025, 4, 8))].mean()
+    return pd.DataFrame([{"fitted_on": "2025-01-01 to 2025-04-30", "quarter_end_month": "2025-03",
+                          "rest_of_month": early, "last_7_days": final, "change_pct": 100 * (final / early - 1),
+                          "first_7_days_next_month": after}])

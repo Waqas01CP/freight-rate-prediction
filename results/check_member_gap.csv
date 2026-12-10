@@ -1,0 +1,9 @@
+where,trained_on,index_member_mean_log_error_pct,no_index_member_mean_log_error_pct,gap_no_index_minus_index_pct
+may_jun,2025-01-01 to 2025-04-30,-1.7069,-3.7072,-2.0003
+jul_aug,2025-01-01 to 2025-06-30,-0.3123,0.956,1.2683
+sep_oct,2025-01-01 to 2025-08-31,-2.2238,0.6818,2.9056
+oct_after_sep,2025-01-01 to 2025-09-30,-1.3933,0.3017,1.695
+oct_skip_sep,2025-01-01 to 2025-08-31,-2.4446,0.3704,2.815
+unseen_city,2025-01-01 to 2025-08-31,-2.4089,0.6566,3.0655
+"final fit: 12,000 validation loads",2025-01-01 to 2025-10-31,,,1.0004
+final fit: 31 December chart rows,2025-01-01 to 2025-10-31,,,1.4779
