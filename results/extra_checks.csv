@@ -41,3 +41,19 @@ quarter-end ramp input,with quarter-end ramp,linear,sep_oct,109.3829,53.51,2.286
 quarter-end ramp input,with quarter-end ramp,linear_gbm,may_jun,180.5277,127.8527,5.134
 quarter-end ramp input,with quarter-end ramp,linear_gbm,jul_aug,113.2819,61.4463,2.5456
 quarter-end ramp input,with quarter-end ramp,linear_gbm,sep_oct,114.1036,58.3213,2.4474
+"longer market_index deviation, no level",28-day trailing,gbm,may_jun,158.1495,105.0696,4.258
+"longer market_index deviation, no level",28-day trailing,gbm,jul_aug,140.4039,89.0461,3.8014
+"longer market_index deviation, no level",28-day trailing,gbm,sep_oct,105.0743,49.2486,2.1253
+"longer market_index deviation, no level",28-day trailing,gbm,unseen_city,108.1577,49.4555,2.1696
+"longer market_index deviation, no level",28-day trailing,linear_gbm,may_jun,161.2079,108.1643,4.3027
+"longer market_index deviation, no level",28-day trailing,linear_gbm,jul_aug,155.0611,103.917,4.4167
+"longer market_index deviation, no level",28-day trailing,linear_gbm,sep_oct,107.1658,51.4179,2.1697
+"longer market_index deviation, no level",28-day trailing,linear_gbm,unseen_city,112.6387,54.1019,2.2503
+"longer market_index deviation, no level",56-day trailing,gbm,may_jun,158.645,105.602,4.2807
+"longer market_index deviation, no level",56-day trailing,gbm,jul_aug,159.9207,108.7606,4.6195
+"longer market_index deviation, no level",56-day trailing,gbm,sep_oct,107.5341,51.732,2.2066
+"longer market_index deviation, no level",56-day trailing,gbm,unseen_city,110.8825,52.2173,2.2568
+"longer market_index deviation, no level",56-day trailing,linear_gbm,may_jun,163.4968,110.511,4.4037
+"longer market_index deviation, no level",56-day trailing,linear_gbm,jul_aug,160.0141,108.8426,4.6038
+"longer market_index deviation, no level",56-day trailing,linear_gbm,sep_oct,109.3023,53.5715,2.2372
+"longer market_index deviation, no level",56-day trailing,linear_gbm,unseen_city,119.4533,60.9151,2.4496

@@ -1,0 +1,5 @@
+period,rows,auc_against_nov_dec,market_index_mean,quote_signal_daily_mean_std
+may_jun test period,9696,1.0,1.2908,0.1963
+jul_aug test period,9671,0.9361,1.0929,0.0736
+sep_oct test period,9523,1.0,0.9259,0.1331
+Nov-Dec,12000,0.5,0.9269,0.016

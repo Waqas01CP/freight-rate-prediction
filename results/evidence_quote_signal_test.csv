@@ -1,0 +1,7 @@
+model,quote_signal,configuration,may_jun_MAE,jul_aug_MAE,sep_oct_MAE,unseen_city_MAE,average_MAE,gain_over_none,ci_low,ci_high
+gbm,none,gbm | drop | no_trend+early_year_jan_feb+quarter_end,145.6856,107.1685,98.7021,103.4485,117.1854,0.0,0.0,0.0
+gbm,raw,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,121.4832,113.3396,90.468,96.2764,108.4303,8.7551,7.2108,10.3339
+gbm,within-day,gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day,147.15,111.4298,97.27,101.9707,118.6166,-1.4312,-2.5523,-0.2803
+linear_gbm,none,linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end,144.7544,105.3591,97.8408,105.3837,115.9848,0.0,0.0,0.0
+linear_gbm,raw,linear_gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,121.5586,108.3797,95.0039,101.9415,108.3141,7.6707,6.5614,8.7574
+linear_gbm,within-day,linear_gbm | drop | no_trend+early_year_jan_feb+quarter_end+quote_within_day,143.9209,110.6948,95.2259,102.4461,116.6139,-0.6291,-1.7604,0.4703

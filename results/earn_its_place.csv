@@ -1,0 +1,6 @@
+step,from,remove,average_MAE_with,average_MAE_without,cost_of_removing,ci_low,ci_high,measurably_useful,dropped
+1,gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,market_index,105.6626,132.1388,26.4763,22.2398,30.7411,True,False
+1,gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,market_deviation,105.6626,106.7403,1.0777,0.3996,1.7074,True,False
+1,gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,early_year,105.6626,115.1147,9.4521,7.9577,10.9747,True,False
+1,gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,quarter_end,105.6626,109.9423,4.2797,2.2932,6.3919,True,False
+1,gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,recency,105.6626,106.0254,0.3628,0.07,0.6672,True,False

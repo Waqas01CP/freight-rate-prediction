@@ -1,0 +1,22 @@
+measure,value
+labelled: std of daily mean quote_signal,0.1294
+Nov-Dec: std of daily mean quote_signal,0.016
+labelled: corr of daily mean quote_signal with daily price level (weekday adjusted),0.0887
+"labelled 2025-03: daily mean quote_signal, rest of month",2.1669
+"labelled 2025-03: daily mean quote_signal, last 7 days",2.2235
+"labelled 2025-06: daily mean quote_signal, rest of month",2.2829
+"labelled 2025-06: daily mean quote_signal, last 7 days",2.3378
+"labelled 2025-09: daily mean quote_signal, rest of month",2.1889
+"labelled 2025-09: daily mean quote_signal, last 7 days",2.2375
+"Nov-Dec 2025-12: daily mean quote_signal, rest of month",2.0485
+"Nov-Dec 2025-12: daily mean quote_signal, last 7 days",2.0442
+labelled 2025-01: corr of within-day quote_signal with within-day price,0.2045
+labelled 2025-02: corr of within-day quote_signal with within-day price,0.1805
+labelled 2025-03: corr of within-day quote_signal with within-day price,0.2467
+labelled 2025-04: corr of within-day quote_signal with within-day price,-0.1192
+labelled 2025-05: corr of within-day quote_signal with within-day price,-0.1072
+labelled 2025-06: corr of within-day quote_signal with within-day price,0.2006
+labelled 2025-07: corr of within-day quote_signal with within-day price,-0.132
+labelled 2025-08: corr of within-day quote_signal with within-day price,0.0017
+labelled 2025-09: corr of within-day quote_signal with within-day price,0.2851
+labelled 2025-10: corr of within-day quote_signal with within-day price,-0.2104

@@ -1,0 +1,17 @@
+input,auc_drop_mean,auc_drop_std,one_input_auc
+market_index_daily_mean,0.2316,0.0031,0.7832
+quote_signal_daily_mean,0.1663,0.0032,0.5101
+market_dev_trailing,0.0366,0.0009,0.5107
+market_index,0.0,0.0,0.7789
+distance,0.0,0.0,0.5019
+pickup_lon,0.0,0.0,0.5042
+delivery_lat,0.0,0.0,0.5006
+equipment_code,0.0,0.0,0.5014
+delivery_lon,0.0,0.0,0.5012
+pickup_lat,-0.0,0.0,0.5025
+weight,-0.0,0.0,0.5051
+quote_signal,-0.0,0.0,0.508
+quote_signal_within_day,-0.0,0.0,0.5026
+day_of_week,-0.0015,0.0001,0.501
+quarter_end_week,-0.0024,0.0001,0.5232
+day_of_month,-0.0026,0.0002,0.5002

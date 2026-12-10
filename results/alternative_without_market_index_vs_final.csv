@@ -1,0 +1,2 @@
+configuration,median_signed_difference_pct,mean_signed_difference_pct,median_absolute_difference_pct,p95_absolute_difference_pct,max_absolute_difference_pct
+linear_gbm | drop | no_trend+early_year_jan_feb,1.2351,1.1462,1.2862,2.6778,7.2991

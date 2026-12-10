@@ -1,22 +1,26 @@
 {
-  "name": "gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end",
-  "model": "gbm",
-  "suspect_price_treatment": "drop",
-  "time_trend": false,
-  "market_index": false,
-  "quote_signal": true,
-  "market_index_deviation": null,
-  "early_year_marker": "jan_feb",
-  "quarter_end_marker": true,
-  "inputs": "log distance, equipment, weight, weight missing flag, weight capped flag, pickup and delivery coordinates, day of week, quote_signal, early-year marker (jan_feb), quarter-end marker (last 7 days)",
-  "stage_1_choice": "linear_gbm | drop | no_trend+quote_signal",
+  "name": "ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180",
+  "is_ensemble": true,
+  "members": [
+    "gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180",
+    "gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180",
+    "gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180",
+    "linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day",
+    "linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day",
+    "linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180"
+  ],
+  "rule_choice_before_inputs_earn_their_place": "gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180",
+  "single_configuration_after_inputs_earn_their_place": "gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180",
+  "inputs": "average of [gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180: log distance, equipment, weight, weight missing flag, weight capped flag, pickup and delivery coordinates, day of week, market_index, market_index daily deviation (trailing 7 days), early-year marker (ramp), quarter-end marker (last 7 days), lane and city history, recency weighting (half-life 180 days)]; [gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180: log distance, equipment, weight, weight missing flag, weight capped flag, pickup and delivery coordinates, day of week, market_index, market_index daily deviation (trailing 7 days), early-year marker (ramp), quarter-end marker (last 7 days), quote_signal within-day, recency weighting (half-life 180 days)]; [gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180: log distance, equipment, weight, weight missing flag, weight capped flag, pickup and delivery coordinates, day of week, market_index, market_index daily deviation (trailing 7 days), early-year marker (ramp), quarter-end marker (last 7 days), recency weighting (half-life 180 days)]; [linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day: log distance, equipment, weight, weight missing flag, weight capped flag, pickup and delivery coordinates, day of week, pickup city, delivery city (linear part), market_index, market_index daily deviation (trailing 7 days), early-year marker (jan_feb), quarter-end marker (last 7 days), quote_signal within-day]; [linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day: log distance, equipment, weight, weight missing flag, weight capped flag, pickup and delivery coordinates, day of week, pickup city, delivery city (linear part), market_index, market_index daily deviation (trailing 7 days), early-year marker (jan_feb), quote_signal within-day]; [linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180: log distance, equipment, weight, weight missing flag, weight capped flag, pickup and delivery coordinates, day of week, pickup city, delivery city (linear part), market_index, market_index daily deviation (trailing 7 days), early-year marker (ramp), quarter-end marker (last 7 days), lane and city history, recency weighting (half-life 180 days)]",
+  "stage_1_choice": "linear | drop | no_trend+market_index",
   "trained_on_rows": 48000,
   "rows_used_after_treatment": 47323,
   "suspect_rows_in_training": 677,
-  "configurations_compared": 204,
+  "configurations_compared": 186,
   "configurations_by_stage": {
-    "stage_1": 74,
-    "stage_2": 102,
-    "added_by_decision_tables": 28
+    "stage_1": 50,
+    "stage_2": 100,
+    "stage_4": 8,
+    "stage_3_added_by_tables_and_elimination": 28
   }
 }

@@ -1,25 +1,57 @@
 test,month,model,configuration,MAE_all,MAE_clean,mean_signed_error_pct_clean
-may_jun,2025-05,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,95.9905,50.857,-1.7975
-may_jun,2025-06,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,147.6689,85.6398,-3.274
+may_jun,2025-05,final,ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180,79.1003,33.7308,-0.6635
+may_jun,2025-06,final,ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180,132.1213,69.8367,-2.7044
 may_jun,2025-05,baseline,baseline | drop | no_trend,173.6148,129.8192,-4.7359
 may_jun,2025-06,baseline,baseline | drop | no_trend,239.7991,178.4158,-6.9518
-may_jun,2025-05,best with a time trend,gbm | drop | trend+market_index+quote_signal,75.9257,30.5027,-0.4258
-may_jun,2025-06,best with a time trend,gbm | drop | trend+market_index+quote_signal,160.1183,98.4802,-3.3191
-jul_aug,2025-07,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,92.7602,38.6743,-0.3872
-jul_aug,2025-08,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,134.5805,85.3485,1.2439
+may_jun,2025-05,best with a time trend,gbm | drop | trend+market_index,82.9743,37.6169,-0.6096
+may_jun,2025-06,best with a time trend,gbm | drop | trend+market_index,145.9088,83.745,-3.1722
+may_jun,2025-05,Brief 2 choice (raw quote_signal),gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,95.9905,50.857,-1.7975
+may_jun,2025-06,Brief 2 choice (raw quote_signal),gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,147.6689,85.6398,-3.274
+may_jun,2025-05,Brief 1 choice,linear_gbm | drop | no_trend,155.6296,111.4257,-4.5007
+may_jun,2025-06,Brief 1 choice,linear_gbm | drop | no_trend,233.9216,172.562,-6.8681
+may_jun,2025-05,single configuration (step 4),gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,84.9309,39.5994,-0.7666
+may_jun,2025-06,single configuration (step 4),gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,140.5995,78.4318,-2.9831
+may_jun,2025-05,without market_index level (same rule),linear_gbm | drop | no_trend+early_year_jan_feb,107.4467,62.4813,-2.3411
+may_jun,2025-06,without market_index level (same rule),linear_gbm | drop | no_trend+early_year_jan_feb,183.2663,121.4179,-4.769
+jul_aug,2025-07,final,ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180,91.529,37.3557,0.2494
+jul_aug,2025-08,final,ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180,89.0957,38.961,-0.8458
 jul_aug,2025-07,baseline,baseline | drop | no_trend,148.6712,95.2028,-2.3176
 jul_aug,2025-08,baseline,baseline | drop | no_trend,128.2643,78.6337,0.7407
-jul_aug,2025-07,best with a time trend,gbm | drop | trend+market_index+quote_signal,133.8612,80.2135,1.5818
-jul_aug,2025-08,best with a time trend,gbm | drop | trend+market_index+quote_signal,157.4365,108.5114,2.4423
-sep_oct,2025-09,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,86.9451,35.6217,0.8975
-sep_oct,2025-10,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,93.858,33.2264,0.2969
+jul_aug,2025-07,best with a time trend,gbm | drop | trend+market_index,151.9676,98.7117,4.0605
+jul_aug,2025-08,best with a time trend,gbm | drop | trend+market_index,166.4837,117.4099,4.8896
+jul_aug,2025-07,Brief 2 choice (raw quote_signal),gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,92.7602,38.6743,-0.3872
+jul_aug,2025-08,Brief 2 choice (raw quote_signal),gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,134.5805,85.3485,1.2439
+jul_aug,2025-07,Brief 1 choice,linear_gbm | drop | no_trend,118.8525,65.0787,-2.1073
+jul_aug,2025-08,Brief 1 choice,linear_gbm | drop | no_trend,87.1569,37.0593,0.7291
+jul_aug,2025-07,single configuration (step 4),gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,96.2641,42.0982,0.4814
+jul_aug,2025-08,single configuration (step 4),gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,89.0861,38.9497,-0.5114
+jul_aug,2025-07,without market_index level (same rule),linear_gbm | drop | no_trend+early_year_jan_feb,98.3405,44.3437,-0.0562
+jul_aug,2025-08,without market_index level (same rule),linear_gbm | drop | no_trend+early_year_jan_feb,117.9737,68.2876,2.8243
+sep_oct,2025-09,final,ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180,108.115,57.02,-2.0438
+sep_oct,2025-10,final,ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180,119.4817,59.1907,-2.3135
 sep_oct,2025-09,baseline,baseline | drop | no_trend,133.0413,82.2105,-0.7649
 sep_oct,2025-10,baseline,baseline | drop | no_trend,138.4036,78.4163,-1.0722
-sep_oct,2025-09,best with a time trend,gbm | drop | trend+market_index+quote_signal,110.0459,58.9855,-1.764
-sep_oct,2025-10,best with a time trend,gbm | drop | trend+market_index+quote_signal,111.2378,50.8247,-1.6731
-unseen_city,2025-09,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,97.2995,38.0773,0.6917
-unseen_city,2025-10,chosen,gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,95.3009,36.793,0.0755
+sep_oct,2025-09,best with a time trend,gbm | drop | trend+market_index,113.1408,62.1347,-2.0664
+sep_oct,2025-10,best with a time trend,gbm | drop | trend+market_index,112.4789,52.0519,-1.8214
+sep_oct,2025-09,Brief 2 choice (raw quote_signal),gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,86.9451,35.6217,0.8975
+sep_oct,2025-10,Brief 2 choice (raw quote_signal),gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,93.858,33.2264,0.2969
+sep_oct,2025-09,Brief 1 choice,linear_gbm | drop | no_trend,95.2278,43.9589,-0.6401
+sep_oct,2025-10,Brief 1 choice,linear_gbm | drop | no_trend,100.4642,39.8659,-0.8676
+sep_oct,2025-09,single configuration (step 4),gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,105.0978,53.9818,-1.7641
+sep_oct,2025-10,single configuration (step 4),gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,118.3748,58.0214,-2.1561
+sep_oct,2025-09,without market_index level (same rule),linear_gbm | drop | no_trend+early_year_jan_feb,98.084,46.8885,0.7865
+sep_oct,2025-10,without market_index level (same rule),linear_gbm | drop | no_trend+early_year_jan_feb,97.4586,36.8662,0.5759
+unseen_city,2025-09,final,ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180,124.709,66.0847,-2.2356
+unseen_city,2025-10,final,ensemble | 6 members | gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+quote_within_day+recency180; gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quote_within_day; linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+lane_history+recency180,123.344,65.0513,-2.4702
 unseen_city,2025-09,baseline,baseline | drop | no_trend,141.4825,82.9032,-0.4257
 unseen_city,2025-10,baseline,baseline | drop | no_trend,140.8019,82.6126,-0.7258
-unseen_city,2025-09,best with a time trend,gbm | drop | trend+market_index+quote_signal,130.1217,71.6301,-2.1715
-unseen_city,2025-10,best with a time trend,gbm | drop | trend+market_index+quote_signal,120.0032,61.7309,-2.0589
+unseen_city,2025-09,best with a time trend,gbm | drop | trend+market_index,132.6765,74.2216,-2.4319
+unseen_city,2025-10,best with a time trend,gbm | drop | trend+market_index,118.8941,60.581,-2.0838
+unseen_city,2025-09,Brief 2 choice (raw quote_signal),gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,97.2995,38.0773,0.6917
+unseen_city,2025-10,Brief 2 choice (raw quote_signal),gbm | drop | no_trend+quote_signal+early_year_jan_feb+quarter_end,95.3009,36.793,0.0755
+unseen_city,2025-09,Brief 1 choice,linear_gbm | drop | no_trend,108.1588,49.1401,-0.728
+unseen_city,2025-10,Brief 1 choice,linear_gbm | drop | no_trend,101.9253,43.3134,-0.9142
+unseen_city,2025-09,single configuration (step 4),gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,124.9589,66.2549,-2.1448
+unseen_city,2025-10,single configuration (step 4),gbm | drop | no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,124.9417,66.7353,-2.4355
+unseen_city,2025-09,without market_index level (same rule),linear_gbm | drop | no_trend+early_year_jan_feb,110.3185,51.4709,0.7191
+unseen_city,2025-10,without market_index level (same rule),linear_gbm | drop | no_trend+early_year_jan_feb,100.2657,41.6019,0.5272

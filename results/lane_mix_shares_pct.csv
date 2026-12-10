@@ -1,0 +1,6 @@
+rows,lane and equipment seen 5+ times,lane and equipment seen 1-4 times,"lane and equipment never seen, both cities seen",touches a city never seen
+may_jun,17.894,64.1708,17.9352,0.0
+jul_aug,34.7017,55.0719,10.2265,0.0
+sep_oct,47.9051,46.0359,6.059,0.0
+unseen_city,0.0,0.0,0.0,100.0
+Nov-Dec against all labelled,49.7083,34.8583,3.375,12.0583

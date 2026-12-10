@@ -1,0 +1,28 @@
+measure,value
+labelled: loads per day,157.8947
+Nov-Dec: loads per day,196.7213
+labelled: corr of weekday-adjusted daily load count with daily price level,0.0428
+labelled: corr of city-month imbalance with city outbound price premium,-0.0058
+labelled: city-months in that correlation,640.0
+labelled: distance mean,1135.8567
+labelled: distance std,728.5644
+Nov-Dec: distance mean,1141.7731
+Nov-Dec: distance std,732.3338
+labelled: weight mean,31416.1185
+labelled: weight std,7971.5024
+Nov-Dec: weight mean,31282.2468
+Nov-Dec: weight std,7932.8392
+labelled: market_index mean,1.0834
+labelled: market_index std,0.168
+Nov-Dec: market_index mean,0.9269
+Nov-Dec: market_index std,0.074
+labelled: quote_signal mean,2.0625
+labelled: quote_signal std,0.2914
+Nov-Dec: quote_signal mean,2.0513
+Nov-Dec: quote_signal std,0.2198
+labelled: share Dry Van (%),56.6708
+Nov-Dec: share Dry Van (%),56.5
+labelled: share Flatbed (%),18.2354
+Nov-Dec: share Flatbed (%),18.075
+labelled: share Reefer (%),25.0937
+Nov-Dec: share Reefer (%),25.425

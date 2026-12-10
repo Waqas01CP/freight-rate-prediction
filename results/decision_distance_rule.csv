@@ -1,7 +1,7 @@
 distance_rule,split,model,treatment,features,n_test,n_test_clean,MAE_all,MAPE_pct_all,RMSE_all,MAE_clean,MAPE_pct_clean,RMSE_clean,n_train,n_train_used
-lane,may_jun,gbm,drop,no_trend+quote_signal+early_year_jan_feb+quarter_end,9696,9571,121.4832,4.9397,637.2614,68.0103,2.7208,99.1674,19110,18835
-lane,jul_aug,gbm,drop,no_trend+quote_signal+early_year_jan_feb+quarter_end,9671,9538,113.3396,4.9461,622.5632,61.6297,2.6899,94.4324,28806,28407
-lane,sep_oct,gbm,drop,no_trend+quote_signal+early_year_jan_feb+quarter_end,9523,9379,90.468,4.0726,627.636,34.4027,1.5309,50.5924,38477,37944
-straight_ratio,may_jun,gbm,drop,no_trend+quote_signal+early_year_jan_feb+quarter_end,9696,9571,122.0524,4.9693,637.4141,68.5803,2.7506,99.5445,19110,18833
-straight_ratio,jul_aug,gbm,drop,no_trend+quote_signal+early_year_jan_feb+quarter_end,9671,9538,113.623,4.9626,622.8442,61.8837,2.7009,95.1177,28806,28406
-straight_ratio,sep_oct,gbm,drop,no_trend+quote_signal+early_year_jan_feb+quarter_end,9523,9379,91.0733,4.0912,627.702,35.0206,1.5512,51.7189,38477,37943
+lane,may_jun,gbm,drop,no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,9696,9571,112.392,4.6829,635.0223,58.7498,2.4396,86.1904,19110,18835
+lane,jul_aug,gbm,drop,no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,9671,9538,92.7319,4.0835,621.0286,40.5497,1.8035,58.0241,28806,28407
+lane,sep_oct,gbm,drop,no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,9523,9379,111.8639,4.8431,635.145,56.0376,2.3688,79.6916,38477,37944
+straight_ratio,may_jun,gbm,drop,no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,9696,9571,113.2523,4.7164,635.0851,59.6383,2.4742,87.262,19110,18833
+straight_ratio,jul_aug,gbm,drop,no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,9671,9538,93.49,4.1169,620.8138,41.3423,1.8373,59.0681,28806,28406
+straight_ratio,sep_oct,gbm,drop,no_trend+market_index+market_dev_trailing+early_year_ramp+quarter_end+recency180,9523,9379,112.3453,4.8617,635.4723,56.5037,2.3878,80.0743,38477,37943

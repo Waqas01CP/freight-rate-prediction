@@ -1,0 +1,4 @@
+held_out_test,chosen_on,configuration,average_on_choosing_tests,median_config_on_choosing_tests,MAE_on_held_out,rank_on_held_out,configurations,best_on_held_out,median_config_on_held_out
+may_jun,jul_aug + sep_oct,linear_gbm | drop | no_trend+early_year_ramp+quarter_end,99.5736,109.1687,156.0006,109,126,91.8411,112.5148
+jul_aug,may_jun + sep_oct,linear_gbm | drop | trend+market_index,101.0322,120.2889,206.6749,118,126,92.0166,104.4139
+sep_oct,may_jun + jul_aug,linear_gbm | drop | no_trend+market_index+market_dev_trailing+early_year_jan_feb+quarter_end+quote_within_day,98.6132,107.5979,119.4922,70,126,93.329,117.5128
