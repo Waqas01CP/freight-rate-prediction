@@ -49,6 +49,11 @@ Spotter's file, unchanged. Every random step uses seed 42; a second run from scr
 byte-identical predictions. Every number in this README comes from a file in
 [results/](results/); [results/RESULTS.md](results/RESULTS.md) has every table.
 
+**Submission files:**
+- `validation_predictions.csv` (repository root): 12,000 rows, `load_id,predicted_rate`.
+- `data/december_chart_inputs.csv`: the 31 December rows, filled.
+- `scorer_results/candidate_december.png`: the chart from Spotter's `score.py`.
+
 ## 1. What the tests can and cannot tell
 
 **What they show:**
